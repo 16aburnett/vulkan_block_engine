@@ -2,6 +2,8 @@
 
 #include "block_id.hpp"
 #include "block_static_data.hpp"
+#include "world.hpp"
+
 #include <iostream>
 
 namespace vox {
@@ -22,8 +24,8 @@ std::vector<VkVertexInputAttributeDescription> SubchunkVertex::getAttributeDescr
     return attributeDescriptions;
 }
 
-Subchunk::Subchunk(VoxDevice& device, int chunkIndexX, int chunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas)
-    : device(device), chunkIndexX(chunkIndexX), chunkIndexY(chunkIndexY), chunkIndexZ(chunkIndexZ), texture(textureAtlas), blockIds(std::make_unique<BlockId[]>(SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE)) {
+Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas)
+    : device(device), world(world), chunkIndexX(chunkIndexX), subchunkIndexY(subchunkIndexY), chunkIndexZ(chunkIndexZ), texture(textureAtlas), blockIds(std::make_unique<BlockId[]>(SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE)) {
     initializeBlockIds();
 }
 
@@ -68,9 +70,10 @@ void Subchunk::generateMesh() {
         indices.push_back(startIndex + 0);
     };
 
-    const int chunkPositionX = chunkIndexX * SUBCHUNK_SIZE;
-    const int chunkPositionY = chunkIndexY * SUBCHUNK_SIZE;
-    const int chunkPositionZ = chunkIndexZ * SUBCHUNK_SIZE;
+    // The world position of the subchunk's origin (minimum corner) in world coordinates
+    const int subchunkWorldPositionX = chunkIndexX * SUBCHUNK_SIZE;
+    const int subchunkWorldPositionY = subchunkIndexY * SUBCHUNK_SIZE;
+    const int subchunkWorldPositionZ = chunkIndexZ * SUBCHUNK_SIZE;
 
     for (int i = 0; i < SUBCHUNK_SIZE; ++i) {
         for (int j = 0; j < SUBCHUNK_SIZE; ++j) {
@@ -78,79 +81,81 @@ void Subchunk::generateMesh() {
                 // Ensure there is a block to render
                 if (getBlockId(i, j, k) == BlockId::Air) continue;
                 // +Z face (Front, facing +Z toward viewer)
-                const bool hasFrontNeighbor = k + 1 < SUBCHUNK_SIZE;
-                const bool isFrontFaceVisible = !hasFrontNeighbor || getBlockId(i, j, k + 1) == BlockId::Air;
+                const BlockId frontNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i, subchunkWorldPositionY + j, subchunkWorldPositionZ + k + 1);
+                const bool isFrontFaceVisible = frontNeighborBlockId == BlockId::Air;
                 if (isFrontFaceVisible) {
                     addFace(
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {0.0f, 0.0f, 1.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.front
                     );
                 }
                 // -Z face (Back, facing -Z away from viewer)
-                const bool hasBackNeighbor = k - 1 >= 0;
-                const bool isBackFaceVisible = !hasBackNeighbor || getBlockId(i, j, k - 1) == BlockId::Air;
+                const BlockId backNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i, subchunkWorldPositionY + j, subchunkWorldPositionZ + k - 1);
+                const bool isBackFaceVisible = backNeighborBlockId == BlockId::Air;
                 if (isBackFaceVisible) {
                     addFace(
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {0.0f, 0.0f, -1.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.back
                     );
                 }
                 // +X face (Right)
-                const bool hasRightNeighbor = i + 1 < SUBCHUNK_SIZE;
-                const bool isRightFaceVisible = !hasRightNeighbor || getBlockId(i + 1, j, k) == BlockId::Air;
+                const BlockId rightNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i + 1, subchunkWorldPositionY + j, subchunkWorldPositionZ + k);
+                const bool isRightFaceVisible = rightNeighborBlockId == BlockId::Air;
                 if (isRightFaceVisible) {
                     addFace(
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {1.0f, 0.0f, 0.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.right
                     );
                 }
                 // -X face (Left)
-                const bool hasLeftNeighbor = i - 1 >= 0;
-                const bool isLeftFaceVisible = !hasLeftNeighbor || getBlockId(i - 1, j, k) == BlockId::Air;
+                const BlockId leftNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i - 1, subchunkWorldPositionY + j, subchunkWorldPositionZ + k);
+                const bool isLeftFaceVisible = leftNeighborBlockId == BlockId::Air;
                 if (isLeftFaceVisible) {
                     addFace(
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {-1.0f, 0.0f, 0.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.left
                     );
                 }
                 // +Y face (Top)
-                const bool hasTopNeighbor = j + 1 < SUBCHUNK_SIZE;
-                const bool isTopFaceVisible = !hasTopNeighbor || getBlockId(i, j + 1, k) == BlockId::Air;
+                const BlockId topNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i, subchunkWorldPositionY + j + 1, subchunkWorldPositionZ + k);
+                const bool isTopFaceVisible = topNeighborBlockId == BlockId::Air;
                 if (isTopFaceVisible) {
                     addFace(
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 1.0f, chunkPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {0.0f, 1.0f, 0.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.top
                     );
                 }
                 // -Y face (Bottom)
-                const bool hasBottomNeighbor = j - 1 >= 0;
-                const bool isBottomFaceVisible = !hasBottomNeighbor || getBlockId(i, j - 1, k) == BlockId::Air;
-                if (isBottomFaceVisible) {
+                const BlockId bottomNeighborBlockId = world.getBlockId(subchunkWorldPositionX + i, subchunkWorldPositionY + j - 1, subchunkWorldPositionZ + k);
+                const bool isBottomFaceVisible = bottomNeighborBlockId == BlockId::Air;
+                // Ignore if bottom of the world
+                const bool isAtBottomOfWorld = (subchunkWorldPositionY + j == 0);
+                if (isBottomFaceVisible && !isAtBottomOfWorld) {
                     addFace(
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 0.0f},
-                        {chunkPositionX + i + 1.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
-                        {chunkPositionX + i + 0.0f, chunkPositionY + j + 0.0f, chunkPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 0.0f},
+                        {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
+                        {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
                         {0.0f, -1.0f, 0.0f},
                         blockStaticData[getBlockId(i, j, k)].textureIds.bottom
                     );
@@ -175,7 +180,7 @@ void Subchunk::update() {
 void Subchunk::bind(VkCommandBuffer commandBuffer) {
     // Ensure there is a vertex buffer to bind
     if (!vertexBuffer) {
-        std::cout << "No vertex buffer to bind for subchunk at position (" << chunkIndexX << ", " << chunkIndexY << ", " << chunkIndexZ << ")" << std::endl;
+        std::cout << "No vertex buffer to bind for subchunk at position (" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << ")" << std::endl;
         return;
     }
     VkBuffer buffers[] = {vertexBuffer->getBuffer()};
@@ -188,7 +193,7 @@ void Subchunk::bind(VkCommandBuffer commandBuffer) {
 
 void Subchunk::draw(VkCommandBuffer commandBuffer) {
     if (!vertexBuffer) {
-        std::cout << "No vertex buffer to draw for subchunk at position (" << chunkIndexX << ", " << chunkIndexY << ", " << chunkIndexZ << ")" << std::endl;
+        std::cout << "No vertex buffer to draw for subchunk at position (" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << ")" << std::endl;
         return;
     }
     if (hasIndexBuffer) {

@@ -2,14 +2,14 @@
 
 namespace vox {
 
-Chunk::Chunk(VoxDevice &device, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas)
-    : device(device), chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ), textureAtlas(textureAtlas) {
+Chunk::Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas)
+    : device(device), world(world), chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ), textureAtlas(textureAtlas) {
         initializeSubchunks();
 }
 
 void Chunk::initializeSubchunks() {
     for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
-        subchunks[i] = std::make_unique<Subchunk>(device, chunkIndexX, i, chunkIndexZ, textureAtlas);
+        subchunks[i] = std::make_unique<Subchunk>(device, world, chunkIndexX, i, chunkIndexZ, textureAtlas);
     }
 }
 
@@ -29,19 +29,6 @@ void Chunk::update() {
     }
 }
 
-void Chunk::setBlockId(int localX, int localY, int localZ, BlockId blockId) {
-    int subchunkIndex = localY / SUBCHUNK_SIZE;
-    if (subchunkIndex >= 0 && subchunkIndex < SUBCHUNKS_PER_CHUNK) {
-        if (subchunks[subchunkIndex]) {
-            int subchunkLocalX = localX;
-            int subchunkLocalY = localY % SUBCHUNK_SIZE;
-            int subchunkLocalZ = localZ;
-            subchunks[subchunkIndex]->setBlockId(subchunkLocalX, subchunkLocalY, subchunkLocalZ, blockId);
-        }
-        // We may need to handle the case when a block is placed in a subchunk that doesn't exist yet
-    }
-}
-
 BlockId Chunk::getBlockId(int localX, int localY, int localZ) {
     int subchunkIndex = localY / SUBCHUNK_SIZE;
     if (subchunkIndex >= 0 && subchunkIndex < SUBCHUNKS_PER_CHUNK) {
@@ -53,6 +40,19 @@ BlockId Chunk::getBlockId(int localX, int localY, int localZ) {
         }
     }
     return BlockId::Air; // Default return if out of bounds or subchunk doesn't exist
+}
+
+void Chunk::setBlockId(int localX, int localY, int localZ, BlockId blockId) {
+    int subchunkIndex = localY / SUBCHUNK_SIZE;
+    if (subchunkIndex >= 0 && subchunkIndex < SUBCHUNKS_PER_CHUNK) {
+        if (subchunks[subchunkIndex]) {
+            int subchunkLocalX = localX;
+            int subchunkLocalY = localY % SUBCHUNK_SIZE;
+            int subchunkLocalZ = localZ;
+            subchunks[subchunkIndex]->setBlockId(subchunkLocalX, subchunkLocalY, subchunkLocalZ, blockId);
+        }
+        // We may need to handle the case when a block is placed in a subchunk that doesn't exist yet
+    }
 }
 
 } // namespace vox

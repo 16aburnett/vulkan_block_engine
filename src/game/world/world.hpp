@@ -19,6 +19,19 @@ public:
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
+    // Getters and setters
+    // Gets the block ID at the specified world coordinates
+    // @param x The X coordinate in the world
+    // @param y The Y coordinate in the world
+    // @param z The Z coordinate in the world
+    // @returns The BlockId at the specified coordinates, or BlockId::Air if out of bounds
+    BlockId getBlockId(int x, int y, int z);
+    // Sets the block ID at the specified world coordinates
+    // @param x The X coordinate in the world
+    // @param y The Y coordinate in the world
+    // @param z The Z coordinate in the world
+    // @param blockId The BlockId to set at the specified coordinates
+    void setBlockId(int x, int y, int z, BlockId blockId);
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>>& getLoadedChunks() { return loadedChunks; }
 
 private:
@@ -89,7 +102,7 @@ static inline std::array<int32_t, 3> convertWorldPosToChunkIndex (float worldX, 
 {
     float blockWidth = 1.0f;
     int32_t chunkIndexX = static_cast<int32_t>(std::floor (worldX / (SUBCHUNK_SIZE * blockWidth)));
-    int32_t chunkIndexY = static_cast<int32_t>(std::floor (worldY / (SUBCHUNK_SIZE * blockWidth)));
+    int32_t chunkIndexY = static_cast<int32_t>(std::floor (worldY / (CHUNK_HEIGHT  * blockWidth)));
     int32_t chunkIndexZ = static_cast<int32_t>(std::floor (worldZ / (SUBCHUNK_SIZE * blockWidth)));
     return {chunkIndexX, chunkIndexY, chunkIndexZ};
 }
@@ -98,10 +111,10 @@ static inline std::array<int32_t, 3> convertWorldPosToChunkIndex (float worldX, 
 
 // Converts the given block position to block index relative to the
 // containing chunk.
-static inline std::array<int32_t, 3> blockToChunkBlockIndex (int32_t x, int32_t y, int32_t z)
+static inline std::array<int32_t, 3> convertBlockToChunkBlockIndex (int32_t x, int32_t y, int32_t z)
 {
     int32_t chunkBlockX = x < 0 ? (x + 1) % SUBCHUNK_SIZE + (SUBCHUNK_SIZE - 1) : x % SUBCHUNK_SIZE;
-    int32_t chunkBlockY = y < 0 ? (y + 1) % SUBCHUNK_SIZE + (SUBCHUNK_SIZE - 1) : y % SUBCHUNK_SIZE;
+    int32_t chunkBlockY = y < 0 ? (y + 1) % CHUNK_HEIGHT  + (CHUNK_HEIGHT  - 1) : y % CHUNK_HEIGHT;
     int32_t chunkBlockZ = z < 0 ? (z + 1) % SUBCHUNK_SIZE + (SUBCHUNK_SIZE - 1) : z % SUBCHUNK_SIZE;
     return {chunkBlockX, chunkBlockY, chunkBlockZ};
 }
@@ -117,7 +130,7 @@ static inline std::array<int32_t, 3> blockToChunkBlockIndex (int32_t x, int32_t 
 static inline std::array<int32_t, 3> convertWorldToChunkBlockIndex (float x, float y, float z)
 {
     auto blockIndex = convertWorldPosToBlockIndex (x, y, z);
-    return blockToChunkBlockIndex (blockIndex[0], blockIndex[1], blockIndex[2]);
+    return convertBlockToChunkBlockIndex (blockIndex[0], blockIndex[1], blockIndex[2]);
 }
 
 

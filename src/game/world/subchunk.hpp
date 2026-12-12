@@ -13,6 +13,9 @@ namespace vox {
 
 constexpr int SUBCHUNK_SIZE = 16;
 
+// Forward declaration of the World class to avoid circular dependency
+class World;
+
 struct SubchunkVertex {
     glm::vec3 localPos;   // 12 bytes (local chunk position, e.g., 0..16)
     glm::vec3 normal;     // 12 bytes (local normal vector)
@@ -36,7 +39,7 @@ struct SubchunkVertex {
  */
 class Subchunk {
 public:
-    Subchunk(VoxDevice& device, int chunkIndexX, int chunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas);
+    Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas);
     ~Subchunk();
 
     // Delete copy constructor and copy assignment operator to prevent copying
@@ -58,9 +61,14 @@ public:
     TransformComponent transform{};
     // The texture atlas
     VoxTexture& texture;
-    int chunkIndexX;
-    int chunkIndexY;
-    int chunkIndexZ;
+    // The index of this subchunk relative to the world
+    int chunkIndexX; // The containing chunk's X index
+    int subchunkIndexY; // The index of this subchunk along the containing chunk column
+    int chunkIndexZ; // The containing chunk's Z index
+    // The floored world position of this subchunk (i.e., the position of the subchunk in world coordinates)
+    int positionX;
+    int positionY;
+    int positionZ;
     // Mesh generation
     bool needsMeshGeneration = true;
 private:
@@ -68,6 +76,8 @@ private:
     void createIndexBuffer(const std::vector<uint32_t>& indices);
 
     VoxDevice& device;
+    // Save a reference to the world this subchunk belongs to
+    World& world;
     std::unique_ptr<BlockId[]> blockIds;
 
     // Mesh-related resources

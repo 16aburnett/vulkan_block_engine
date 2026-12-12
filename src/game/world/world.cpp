@@ -1,5 +1,7 @@
 #include "world.hpp"
 
+#include "chunk.hpp"
+
 #include <chrono>
 #include <iostream>
 
@@ -10,6 +12,27 @@ World::World(VoxDevice& device, VoxTexture& textureAtlas) : device(device), text
 }
 
 World::~World() {}
+
+BlockId World::getBlockId(int x, int y, int z) {
+    auto chunkIndices = convertWorldPosToChunkIndex(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
+    uint64_t key = packChunkIndex(chunkIndices[0], chunkIndices[2]);
+    if (loadedChunks.contains(key)) {
+        auto& chunk = loadedChunks[key];
+        auto chunkBlockIndices = convertBlockToChunkBlockIndex(x, y, z);
+        return chunk->getBlockId(chunkBlockIndices[0], chunkBlockIndices[1], chunkBlockIndices[2]);
+    }
+    return BlockId::Air; // Return Air if the chunk is not loaded
+}
+
+void World::setBlockId(int x, int y, int z, BlockId blockId) {
+    auto chunkIndices = convertWorldPosToChunkIndex(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
+    uint64_t key = packChunkIndex(chunkIndices[0], chunkIndices[2]);
+    if (loadedChunks.contains(key)) {
+        auto& chunk = loadedChunks[key];
+        auto chunkBlockIndices = convertBlockToChunkBlockIndex(x, y, z);
+        chunk->setBlockId(chunkBlockIndices[0], chunkBlockIndices[1], chunkBlockIndices[2], blockId);
+    }
+}
 
 uint64_t World::packChunkIndex (int32_t i, int32_t k) {
     uint64_t unsignedi = static_cast<uint64_t>(i) & 0xFFFFFFFF;
@@ -104,7 +127,7 @@ void World::loadChunksInRenderDistance () {
             if (loadedChunks.contains(key))
                 continue;
             // chunk was not previously loaded, need to create a new chunk
-            loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, x, z, textureAtlas));
+            loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, *this, x, z, textureAtlas));
             std::cout << "Chunk '" << x << ", " << z << "' was loaded" << std::endl;
         }
     }
