@@ -6,7 +6,7 @@
 #include "../engine/vox_renderer.hpp"
 #include "../engine/vox_window.hpp"
 #include "../engine/vox_texture.hpp"
-#include "world/chunk.hpp"
+#include "world/world.hpp"
 
 #include <unordered_map>
 
@@ -36,8 +36,7 @@ private:
     std::unique_ptr<VoxDescriptorPool> globalPool{};
     VoxGameObject::Map gameObjects;
     std::unordered_map<std::string, std::unique_ptr<VoxTexture>> textures;
-    // Temp
-    std::unique_ptr<Chunk> chunk;
+    std::unique_ptr<World> world;
 };
 
 } // namespace vox

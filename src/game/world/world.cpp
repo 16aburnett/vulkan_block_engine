@@ -1,0 +1,245 @@
+#include "world.hpp"
+
+#include <chrono>
+#include <iostream>
+
+namespace vox {
+
+World::World(VoxDevice& device, VoxTexture& textureAtlas) : device(device), textureAtlas(textureAtlas) {
+    pregenerateChunks();
+}
+
+World::~World() {}
+
+uint64_t World::packChunkIndex (int32_t i, int32_t k) {
+    uint64_t unsignedi = static_cast<uint64_t>(i) & 0xFFFFFFFF;
+    uint64_t unsignedk = static_cast<uint64_t>(k) & 0xFFFFFFFF;
+    return (unsignedi << 32) | unsignedk;
+}
+
+void World::pregenerateChunks () {
+    std::cout << "Pre-generating World..." << std::endl;
+    // Unload chunks that are outside the render distance
+    unloadChunksOutsideRenderDistance ();
+
+    // Load chunks that are within the render distance
+    loadChunksInRenderDistance ();
+
+    // Generate terrain for all empty loaded chunks
+    generateTerrainForEmptyChunks (true);
+
+    // Update the meshes of any chunk that changed
+    generateMeshesForChunksThatNeedIt ();
+    std::cout << "Finished pre-generating world" << std::endl;
+}
+
+// Unloads chunks that are outside of the chunk render distance.
+void World::unloadChunksOutsideRenderDistance ()
+{
+    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
+        currentLoadPosition.x,
+        currentLoadPosition.y,
+        currentLoadPosition.z
+    );
+    // loading 1 chunk further than render distance
+    // so that chunk meshes blend
+    int loadDistance = chunkRenderDistance + 1;
+    int chunkLowerBoundX = currentCentralChunkIndices[0] - loadDistance;
+    int chunkUpperBoundX = currentCentralChunkIndices[0] + loadDistance;
+    int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
+    int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
+    // Unload chunks that are outside the render distance
+    for (auto &[key, chunk] : loadedChunks)
+    {
+        // Ensure chunk is not within the render distance XZ plane
+        int chunkIndexX = chunk->getIndexX();
+        int chunkIndexZ = chunk->getIndexZ();
+        bool isWithinBoundsX = chunkLowerBoundX <= chunkIndexX &&
+            chunkIndexX <= chunkUpperBoundX;
+        bool isWithinBoundsZ = chunkLowerBoundZ <= chunkIndexZ &&
+            chunkIndexZ <= chunkUpperBoundZ;
+        if (isWithinBoundsX && isWithinBoundsZ)
+            continue;
+        // This chunk is not within the bounds,
+        // remove it
+        loadedChunks.erase (key);
+        // store chunk's entities so they can be reloaded
+        // NOTE: We may want to only store certain entities
+        // Minecraft typically only saves mobs that the player interacted with
+        // ItemEntities should always be stored though.
+        // const bool hasEntitiesToStore = chunk.entities.length > 0;
+        // const bool hadPreviouslyStoredEntities = dataStore.getEntities (chunkIndexX, chunkIndexZ) != nullptr;
+        // if (hasEntitiesToStore || hadPreviouslyStoredEntities)
+        // {
+        //     std::cout << "Storing " << chunk.entities.length << " entities for chunk '" << key << "'" << std::endl;
+        //     dataStore.setEntities (chunkIndexX, chunkIndexZ, chunk.entities);
+        // }
+        // // Remove entities from the world
+        // for (const auto& entity : chunk.entities)
+        // {
+        //     entity.removeFromParent ();
+        // }
+        // chunk.disposeInstances ();
+        std::cout << "Chunk '" << chunkIndexX << ", " << chunkIndexZ << "' was removed" << std::endl;
+    }
+}
+
+void World::loadChunksInRenderDistance () {
+    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
+        currentLoadPosition.x,
+        currentLoadPosition.y,
+        currentLoadPosition.z
+    );
+    // loading 1 chunk further than render distance so that chunk meshes blend
+    int loadDistance = chunkRenderDistance + 1;
+    // int loadDistance = chunkRenderDistance;
+    int chunkLowerBoundX = currentCentralChunkIndices[0] - loadDistance;
+    int chunkUpperBoundX = currentCentralChunkIndices[0] + loadDistance;
+    int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
+    int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
+    for (int x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
+        for (int z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
+            uint64_t key = packChunkIndex(x, z);
+            // Ensure chunk wasnt already loaded
+            if (loadedChunks.contains(key))
+                continue;
+            // chunk was not previously loaded, need to create a new chunk
+            loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, x, z, textureAtlas));
+            std::cout << "Chunk '" << x << ", " << z << "' was loaded" << std::endl;
+        }
+    }
+}
+
+// Attempts to generate terrain for chunks if the terrain generation
+// delay is over.
+void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
+{
+    double now = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
+    if (now - this->lastChunkGenerationTime >= this->chunkGenerationDelay)
+    {
+        for (auto& [key, chunk] : this->loadedChunks)
+        {
+            // Ensure chunk needs terrain generation
+            if (!chunk->needsTerrainGeneration())
+                continue;
+            // terrainGenerator.generateTerrainForChunk (
+            //     chunk->chunkPosX,
+            //     chunk->chunkPosZ
+            // );
+
+            // TEMP: Generate terrain for the chunk stack
+            std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+            // Just generate a flat world for now
+            for (int i = 0; i < SUBCHUNK_SIZE; ++i) {
+                for (int k = 0; k < SUBCHUNK_SIZE; ++k) {
+                    int y = 10;
+                    chunk->setBlockId(i, y, k, BlockId::Grass);
+                    for (int j = 0; j < 3; ++j) {
+                        chunk->setBlockId(i, y - j - 1, k, BlockId::Dirt);
+                    }
+                    for (int j = y - 4; j >= 0; --j) {
+                        chunk->setBlockId(i, j, k, BlockId::Stone);
+                    }
+                }
+            }
+
+            chunk->setNeedsTerrainGeneration(false);
+            chunk->setNeedsMeshGeneration(true);
+            lastChunkGenerationTime = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
+            // We only want to generate terrain for 1 chunk at a time
+            if (!shouldGenerateAll)
+                break;
+        }
+    }
+}
+
+// Generates new meshes for chunks that need it.
+// Chunks keep track of whether their meshes need updating
+void World::generateMeshesForChunksThatNeedIt ()
+{
+    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
+        currentLoadPosition.x,
+        currentLoadPosition.y,
+        currentLoadPosition.z
+    );
+    // This ignores the chunks that are loaded, but outside the render distance
+    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
+    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
+    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
+    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
+    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
+        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
+            uint64_t key = packChunkIndex(x, z);
+
+            // ensure chunk exists
+            // this really should not happen, but check
+            if (!this->loadedChunks.contains (key))
+                continue;
+
+            auto& chunk = this->loadedChunks.at (key);
+
+            // Ensure chunk needs a new mesh
+            if (!chunk->needsMeshGeneration())
+                continue;
+            // Ensure that neighboring meshes have their terrain generated
+            // This is needed so that we can eliminate unneeded faces at chunk boundaries
+            // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
+            uint64_t northKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()+1);
+            bool isNorthGenerated = this->loadedChunks.contains (northKey)
+                && !loadedChunks.at (northKey)->needsTerrainGeneration();
+            uint64_t eastKey  = packChunkIndex(chunk->getIndexX()+1, chunk->getIndexZ());
+            bool isEastGenerated = this->loadedChunks.contains (eastKey)
+                && !loadedChunks.at (eastKey)->needsTerrainGeneration();
+            uint64_t southKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()-1);
+            bool isSouthGenerated = this->loadedChunks.contains (southKey)
+                && !loadedChunks.at (southKey)->needsTerrainGeneration();
+            uint64_t westKey  = packChunkIndex(chunk->getIndexX()-1, chunk->getIndexZ());
+            bool isWestGenerated = this->loadedChunks.contains (westKey)
+                && !loadedChunks.at (westKey)->needsTerrainGeneration();
+            if (!isNorthGenerated
+                || !isEastGenerated
+                || !isSouthGenerated
+                || !isWestGenerated) {
+                std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
+                continue;
+            }
+
+            std::cout << "Generating meshes for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+            chunk->generateMeshes();
+        }
+    }
+}
+
+void World::update(FrameInfo &frameInfo) {
+    // if (this.shouldLoadFollowPlayer)
+    //     this.currentLoadPosition.set (
+    //         player.position.x,
+    //         player.position.y,
+    //         player.position.z
+    //     );
+    // Unload chunks that are outside the render distance
+    unloadChunksOutsideRenderDistance ();
+
+    // Load chunks that are within the render distance
+    loadChunksInRenderDistance ();
+
+    // Generate terrain for empty loaded chunks
+    generateTerrainForEmptyChunks ();
+
+    // Update the meshes of any chunk that changed
+    generateMeshesForChunksThatNeedIt ();
+
+    // this.spawnMobs ();
+    
+    for (const auto& [key, chunk] : loadedChunks)
+        chunk->update ();
+
+    // Update entities
+    // for (const auto& entity : getEntities ())
+    // {
+    //     entity.update (deltaTime);
+    //     updateEntitysContainingChunk (entity);
+    // }
+}
+
+} // namespace vox

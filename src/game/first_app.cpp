@@ -7,7 +7,6 @@
 #include "keyboard_movement_controller.hpp"
 #include "../engine/vox_buffer.hpp"
 #include "../engine/vox_texture.hpp"
-#include "world/chunk.hpp"
 
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
@@ -31,25 +30,7 @@ FirstApp::FirstApp() {
     // Load textures first since game objects may depend on them
     loadTextures();
     loadGameObjects();
-
-    chunk = std::make_unique<Chunk>(device);
-    chunk->texture = textures["block_texture_atlas"].get();
-    // Generate terrain for the chunk
-    // Just generate a flat world for now
-    for (int i = 0; i < CHUNK_SIZE; ++i) {
-        for (int k = 0; k < CHUNK_SIZE; ++k) {
-            int y = 10;
-            chunk->setBlockId(i, y, k, BlockId::Grass);
-            for (int j = 0; j < 3; ++j) {
-                chunk->setBlockId(i, y - j - 1, k, BlockId::Dirt);
-            }
-            for (int j = y - 4; j >= 0; --j) {
-                chunk->setBlockId(i, j, k, BlockId::Stone);
-            }
-        }
-    }
-    // Terrain generated so tell the chunk to compile it into a mesh
-    chunk->generateMesh();
+    world = std::make_unique<World>(device, *textures["block_texture_atlas"]);
 }
 
 FirstApp::~FirstApp() {}
@@ -153,7 +134,7 @@ void FirstApp::run() {
             renderer.beginSwapChainRenderPass(commandBuffer);
             simpleRenderSystem.renderGameObjects(frameInfo);
             texturedRenderSystem.renderGameObjects(frameInfo);
-            chunkRenderSystem.renderChunk(frameInfo, *chunk);
+            chunkRenderSystem.renderWorld(frameInfo, *world);
             // point light is transparent so render it after the opaque objects
             pointLightSystem.render(frameInfo);
             renderer.endSwapChainRenderPass(commandBuffer);

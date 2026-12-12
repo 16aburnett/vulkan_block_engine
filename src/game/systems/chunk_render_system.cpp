@@ -62,8 +62,8 @@ void ChunkRenderSystem::createPipeline(VkRenderPass renderPass) {
     VoxPipeline::defaultPipelineConfigInfo(pipelineConfig);
     pipelineConfig.attributeDescriptions.clear();
     pipelineConfig.bindingDescriptions.clear();
-    pipelineConfig.attributeDescriptions = ChunkVertex::getAttributeDescriptions();
-    pipelineConfig.bindingDescriptions = ChunkVertex::getBindingDescriptions();
+    pipelineConfig.attributeDescriptions = SubchunkVertex::getAttributeDescriptions();
+    pipelineConfig.bindingDescriptions = SubchunkVertex::getBindingDescriptions();
     // Render pass describes the attachments, subpasses, and dependencies used during rendering.
     // Example: buffer 0 is the color, and buffer 1 is the depth buffer.
     pipelineConfig.renderPass = renderPass;
@@ -75,7 +75,7 @@ void ChunkRenderSystem::createPipeline(VkRenderPass renderPass) {
         pipelineConfig);
 }
 
-void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Chunk &chunk) {
+void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Subchunk &subchunk) {
     pipeline->bind(frameInfo.commandBuffer);
 
     // Only need to bind this once, not per object
@@ -100,11 +100,11 @@ void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Chunk &chunk) {
         nullptr
     );
 
-    if (chunk.texture != nullptr && chunk.getVertexCount() > 0) {
+    if (subchunk.getVertexCount() > 0) {
         SimplePushConstantData push{};
-        push.modelMatrix = chunk.transform.mat4();
+        push.modelMatrix = subchunk.transform.mat4();
         // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
-        push.normalMatrix = chunk.transform.normalMatrix();
+        push.normalMatrix = subchunk.transform.normalMatrix();
 
         vkCmdPushConstants(
             frameInfo.commandBuffer,
@@ -114,8 +114,58 @@ void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Chunk &chunk) {
             sizeof(SimplePushConstantData),
             &push
         );
-        chunk.bind(frameInfo.commandBuffer);
-        chunk.draw(frameInfo.commandBuffer);
+        subchunk.bind(frameInfo.commandBuffer);
+        subchunk.draw(frameInfo.commandBuffer);
+    }
+}
+
+void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world) {
+    pipeline->bind(frameInfo.commandBuffer);
+
+    // Only need to bind this once, not per object
+    vkCmdBindDescriptorSets(
+        frameInfo.commandBuffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        pipelineLayout,
+        0,
+        1,
+        &frameInfo.globalDescriptorSet,
+        0,
+        nullptr
+    );
+    vkCmdBindDescriptorSets(
+        frameInfo.commandBuffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        pipelineLayout,
+        1,
+        1,
+        &frameInfo.textureDescriptorSet,
+        0,
+        nullptr
+    );
+
+    for (const auto& [key, chunk] : world.getLoadedChunks()) {
+        for (const auto& subchunk : chunk->getSubchunks()) {
+            // Skip empty subchunks
+            if (!subchunk) continue;
+            // Skip subchunks that have no geometry (vertex count is 0)
+            if (subchunk->getVertexCount() == 0) continue;
+            SimplePushConstantData push{};
+            push.modelMatrix = subchunk->transform.mat4();
+            // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
+            push.normalMatrix = subchunk->transform.normalMatrix();
+
+            vkCmdPushConstants(
+                frameInfo.commandBuffer,
+                pipelineLayout,
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                0,
+                sizeof(SimplePushConstantData),
+                &push
+            );
+            subchunk->bind(frameInfo.commandBuffer);
+            subchunk->draw(frameInfo.commandBuffer);
+        }
     }
 }
 

@@ -3,7 +3,8 @@
 #include "../../engine/vox_pipeline.hpp"
 #include "../../engine/vox_device.hpp"
 #include "../vox_frame_info.hpp"
-#include "../world/chunk.hpp"
+#include "../world/subchunk.hpp"
+#include "../world/world.hpp"
 
 #include <memory>
 
@@ -16,7 +17,8 @@ public:
 
     ChunkRenderSystem(const ChunkRenderSystem &) = delete;
     ChunkRenderSystem &operator=(const ChunkRenderSystem &) = delete;
-    void renderChunk(FrameInfo &frameInfo, Chunk &chunk);
+    void renderChunk(FrameInfo &frameInfo, Subchunk &subchunk);
+    void renderWorld(FrameInfo &frameInfo, World &world);
 
 private:
     void createPipelineLayout(VkDescriptorSetLayout globalSetLayout, VkDescriptorSetLayout textureSetLayout);

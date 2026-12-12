@@ -1,0 +1,81 @@
+#pragma once
+
+#include "block_id.hpp"
+#include "../../engine/vox_buffer.hpp"
+#include "../../engine/vox_texture.hpp"
+#include "../vox_game_object.hpp"
+
+#include <glm/ext/vector_float3.hpp>
+
+#include <memory>
+
+namespace vox {
+
+constexpr int SUBCHUNK_SIZE = 16;
+
+struct SubchunkVertex {
+    glm::vec3 localPos;   // 12 bytes (local chunk position, e.g., 0..16)
+    glm::vec3 normal;     // 12 bytes (local normal vector)
+    glm::vec2 texCoord;   // 8 bytes (texture coordinates)
+
+    // Optimization opportunity: store normal and texture coordinates as compact IDs instead of full vectors
+    // Then calculate the actual normal vector and texture coordinates in the shader using these IDs
+    // uint32_t  normalId;   // 4 bytes  (0..5 for +X, -X, +Y, -Y, +Z, -Z)
+    // uint32_t  textureId;  // 4 bytes  (index into Texture Atlas)
+    // float     light;      // 4 bytes  (combined sky/block light + AO factor)
+
+    static std::vector<VkVertexInputBindingDescription> getBindingDescriptions();
+    static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
+}; // Total: 32 bytes per vertex
+
+/**
+ * Represents a subchunk within a chunk.
+ * A subchunk is a smaller section of a chunk, typically 16x16x16 blocks.
+ * It is used to manage and render parts of a chunk efficiently.
+ *
+ */
+class Subchunk {
+public:
+    Subchunk(VoxDevice& device, int chunkIndexX, int chunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas);
+    ~Subchunk();
+
+    // Delete copy constructor and copy assignment operator to prevent copying
+    Subchunk(const Subchunk&) = delete;
+    Subchunk& operator=(const Subchunk&) = delete;
+
+    void initializeBlockIds();
+    void generateMesh();
+
+    void update();
+    void bind(VkCommandBuffer commandBuffer);
+    void draw(VkCommandBuffer commandBuffer);
+
+    void setBlockId(int localX, int localY, int localZ, BlockId blockId);
+    BlockId getBlockId(int localX, int localY, int localZ);
+    uint32_t getVertexCount() const { return vertexCount; }
+    uint32_t getIndexCount() const { return indexCount; }
+
+    TransformComponent transform{};
+    // The texture atlas
+    VoxTexture& texture;
+    int chunkIndexX;
+    int chunkIndexY;
+    int chunkIndexZ;
+    // Mesh generation
+    bool needsMeshGeneration = true;
+private:
+    void createVertexBuffer(const std::vector<SubchunkVertex>& vertices);
+    void createIndexBuffer(const std::vector<uint32_t>& indices);
+
+    VoxDevice& device;
+    std::unique_ptr<BlockId[]> blockIds;
+
+    // Mesh-related resources
+    std::unique_ptr<VoxBuffer> vertexBuffer;
+    uint32_t vertexCount = 0;
+    bool hasIndexBuffer{false};
+    std::unique_ptr<VoxBuffer> indexBuffer;
+    uint32_t indexCount = 0;
+};
+
+} // namespace vox
