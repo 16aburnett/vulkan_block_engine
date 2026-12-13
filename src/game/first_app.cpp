@@ -150,7 +150,7 @@ void FirstApp::loadTextures() {
     std::cout << "Loading textures..." << std::endl;
 
     std::cout << "   Loading block_texture_atlas.png" << std::endl;
-    textures["block_texture_atlas"] = VoxTexture::loadFromFile(device, "textures/block_texture_atlas.png");
+    textures["block_texture_atlas"] = VoxTexture::create2DTextureArrayFromTextureAtlas(device, "textures/block_texture_atlas.png", 16);
     std::cout << "   Texture loaded: block_texture_atlas.png" << std::endl;
 
     std::cout << "All textures loaded." << std::endl;

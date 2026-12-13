@@ -528,14 +528,14 @@ void VoxDevice::createImageWithInfo(
   }
 }
 
-void VoxDevice::transitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout) {
+void VoxDevice::transitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, uint32_t layerCount) {
 	VkCommandBuffer cmd = beginSingleTimeCommands();
   VkImageSubresourceRange range;
   range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   range.baseMipLevel = 0;
   range.levelCount = 1;
   range.baseArrayLayer = 0;
-  range.layerCount = 1;
+  range.layerCount = layerCount;
 
   VkImageMemoryBarrier imageBarrier_toTransfer = {};
   imageBarrier_toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;

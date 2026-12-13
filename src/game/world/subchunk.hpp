@@ -20,6 +20,7 @@ struct SubchunkVertex {
     glm::vec3 localPos;   // 12 bytes (local chunk position, e.g., 0..16)
     glm::vec3 normal;     // 12 bytes (local normal vector)
     glm::vec2 texCoord;   // 8 bytes (texture coordinates)
+    uint32_t textureId;    // 4 bytes (index into Texture Atlas)
 
     // Optimization opportunity: store normal and texture coordinates as compact IDs instead of full vectors
     // Then calculate the actual normal vector and texture coordinates in the shader using these IDs
@@ -29,7 +30,7 @@ struct SubchunkVertex {
 
     static std::vector<VkVertexInputBindingDescription> getBindingDescriptions();
     static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
-}; // Total: 32 bytes per vertex
+}; // Total: 36 bytes per vertex
 
 /**
  * Represents a subchunk within a chunk.

@@ -155,7 +155,7 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
             // Just generate a flat world for now
             for (int i = 0; i < SUBCHUNK_SIZE; ++i) {
                 for (int k = 0; k < SUBCHUNK_SIZE; ++k) {
-                    int y = 10;
+                    int y = 5 + i + k;
                     chunk->setBlockId(i, y, k, BlockId::Grass);
                     for (int j = 0; j < 3; ++j) {
                         chunk->setBlockId(i, y - j - 1, k, BlockId::Dirt);

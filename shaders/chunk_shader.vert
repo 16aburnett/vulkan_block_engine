@@ -3,11 +3,14 @@
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 texCoord;
+layout(location = 3) in uint textureId;
 
 layout(location = 0) out vec3 fragColor;
 layout(location = 1) out vec3 fragPositionWorldSpace;
 layout(location = 2) out vec3 fragNormalWorldSpace;
 layout(location = 3) out vec2 fragTexCoord;
+// Needs to be flat to prevent interpolation between vertices
+layout(location = 4) flat out uint fragTextureId;
 
 struct PointLight {
     vec4 position; // w is unused
@@ -43,4 +46,5 @@ void main() {
     // const float texCoordBaseX = mod(float(textureId), atlasWidthIndices);
     // const float texCoordBaseY = floor(float(textureId) / atlasWidthIndices);
     fragTexCoord = texCoord;
+    fragTextureId = textureId;
 }

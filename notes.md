@@ -191,3 +191,34 @@ class World {
     - a smooth lighting light-level system (interpolates across block face)
     - a normal 3D model lighting system with shadows
     - ray tracing lighting system ;)
+
+# Voxel ray traversal
+
+https://www.youtube.com/watch?v=ztkh1r1ioZo
+
+- i wonder if this could be useful for our project?
+- probably not for textured voxels
+
+# Heavy optimizations
+
+- https://www.youtube.com/watch?v=40JzyaOYJeY
+    - this one has a ton of tricks to heavly optimize performance
+    - greedy meshing
+    - packing as little info as possible for the GPU which can significantly increase cache locality
+        - 28B/vertex -> 4B/vertex (7x less memory)
+        - use voxel local index for the position (6 bits per axis)
+        - pass the chunk's origin's global position as a UBO (data per draw)
+        - normal can be 0-5 (up, down, left, right, forward, backward) (only 3 bits)
+        - 7-8 bits for texture ID
+    - if a face is facing away from the current chunk, we can cull it, idk if this is just backface culling
+        - gemini calls this Directional Face Culling
+        - you could organize faces into their own meshes based on direction
+        - this way you can skip drawing entire meshes based on player position
+        - this would work especially well with indirect draw calls
+    - this video goes into SSBO
+        - i have been hearing this a lot, so maybe i really need to learn what this is
+        - sounds like it is general memory on the device that you can address based on what draw call index you are on
+    - he was able to get 17,000 fps. surely i should be able to at least get 120 fps from some of them
+    - it just needs to be fast enough that the bottleneck lies elsewhere.
+        - [the monitor's refresh rate being the bottleneck preferably]
+    - one thing this does not include is the time it takes to build the mesh on the CPU which is necessary for a fully modifiable world. The threejs minecraft clone i made was smooth up until it needed to generate a mesh for new chunks

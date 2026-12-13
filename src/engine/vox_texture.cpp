@@ -10,12 +10,12 @@
 
 namespace vox {
 
-VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width, int height, int channels)
-    : device(device) {
+VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width, int height, int channels, int layerCount, bool isArray)
+    : device(device), isArray(isArray) {
     // Migrate the pixel data to the device
     // First, create a staging buffer and copy the pixel data into it
     VkDeviceSize pixelSize = channels;
-    uint32_t pixelCount = width * height;
+    uint32_t pixelCount = width * height * layerCount;
     VoxBuffer stagingBuffer{
         device,
         pixelSize,
@@ -34,7 +34,7 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     imageInfo.extent.height = height;
     imageInfo.extent.depth = 1;
     imageInfo.mipLevels = 1;
-    imageInfo.arrayLayers = 1;
+    imageInfo.arrayLayers = layerCount;
     imageInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -45,26 +45,26 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     device.createImageWithInfo(imageInfo, memoryProperties, image, imageMemory);
 
     // Transition the image layout to be ready to receive the pixel data
-    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layerCount);
 
     // Migrate the pixels to the device
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
-    device.copyBufferToImage(stagingBuffer.getBuffer(), image, width, height, 1);
+    device.copyBufferToImage(stagingBuffer.getBuffer(), image, width, height, layerCount);
 
     // Transition the image from the transfer layout to optimal layout for shader access
-    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layerCount);
 
     // Create the image view for the texture
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = image;
-    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.viewType = isArray ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
     viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     viewInfo.subresourceRange.baseMipLevel = 0;
     viewInfo.subresourceRange.levelCount = 1;
     viewInfo.subresourceRange.baseArrayLayer = 0;
-    viewInfo.subresourceRange.layerCount = 1;
+    viewInfo.subresourceRange.layerCount = layerCount;
 
     if (vkCreateImageView(device.device(), &viewInfo, nullptr, &imageView) != VK_SUCCESS) {
         throw std::runtime_error("Failed to create texture image view!");
@@ -126,6 +126,38 @@ std::unique_ptr<VoxTexture> VoxTexture::loadFromFile(VoxDevice& device, const st
     stbi_image_free(pixels);
     return texture;
 }
+
+std::unique_ptr<VoxTexture> VoxTexture::create2DTextureArrayFromTextureAtlas(VoxDevice& device, const std::string& textureAtlasFilename, int tileSize) {
+    // We're forcing the texture to have 4 channels (RGBA) regardless of the original image's channels
+    // via STBI_rgb_alpha
+    const int fixedNumChannels = 4;
+    int width, height, channels;
+    unsigned char* pixels = stbi_load(textureAtlasFilename.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+    if (!pixels) {
+        std::cout << "Failed to load texture atlas file " << textureAtlasFilename << std::endl;
+        return nullptr;
+    }
+
+    // Rearrange the texture atlas into a 2D texture array
+    std::vector<unsigned char> textureArrayData(width * height * fixedNumChannels);
+    for (int y = 0; y < height; y += tileSize) {
+        for (int x = 0; x < width; x += tileSize) {
+            for (int ty = 0; ty < tileSize; ++ty) {
+                for (int tx = 0; tx < tileSize; ++tx) {
+                    int srcIndex = ((y + ty) * width + (x + tx)) * fixedNumChannels;
+                    int dstIndex = ((y / tileSize) * (width / tileSize) + (x / tileSize)) * tileSize * tileSize * fixedNumChannels + (ty * tileSize + tx) * fixedNumChannels;
+                    memcpy(&textureArrayData[dstIndex], &pixels[srcIndex], fixedNumChannels);
+                }
+            }
+        }
+    }
+
+    int arrayLayers = (width / tileSize) * (height / tileSize);
+    auto texture = std::make_unique<VoxTexture>(device, textureArrayData.data(), tileSize, tileSize, fixedNumChannels, arrayLayers, true);
+    stbi_image_free(pixels);
+    return texture;
+}
+
 
 VkDescriptorImageInfo VoxTexture::descriptorInfo() {
     VkDescriptorImageInfo imageInfo{};

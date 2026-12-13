@@ -4,6 +4,7 @@ layout(location = 0) in vec3 fragColor;
 layout(location = 1) in vec3 fragPositionWorldSpace;
 layout(location = 2) in vec3 fragNormalWorldSpace;
 layout(location = 3) in vec2 fragTexCoord;
+layout(location = 4) flat in uint fragTextureId;
 
 layout(location = 0) out vec4 outColor;
 
@@ -22,7 +23,7 @@ layout(set = 0, binding = 0) uniform GlobalUbo {
     int numPointLights;
 } ubo;
 
-layout(set = 1, binding = 0) uniform sampler2D texSampler;
+layout(set = 1, binding = 0) uniform sampler2DArray texSampler;
 
 // Push constants
 layout(push_constant) uniform PushConstants {
@@ -63,6 +64,10 @@ void main() {
     // // You might only want to change this for metallic materials like gold
     // vec3 specularControlColor = fragColor;
     // outColor = vec4(ambientLight * fragColor + diffuseLight * fragColor + specularLight * specularControlColor, 1.0);
-    vec3 color = texture(texSampler, fragTexCoord.xy).rgb;
-    outColor = vec4(color, 1.0);
+    vec4 color = texture(texSampler, vec3(fragTexCoord.xy, fragTextureId));
+    // Discard transparent fragments
+    if (color.a < 0.1) {
+        discard;
+    }
+    outColor = color;
 }

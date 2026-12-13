@@ -69,7 +69,7 @@ class VoxDevice {
       VkDeviceMemory &imageMemory);
 
   // Transitions the image layout to the specified new layout, handling the necessary pipeline barriers.
-  void transitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout);
+  void transitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, uint32_t layerCount);
 
   VkPhysicalDeviceProperties properties;
 

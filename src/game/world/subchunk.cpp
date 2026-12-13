@@ -21,6 +21,7 @@ std::vector<VkVertexInputAttributeDescription> SubchunkVertex::getAttributeDescr
     attributeDescriptions.push_back({0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SubchunkVertex, localPos)});
     attributeDescriptions.push_back({1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SubchunkVertex, normal)});
     attributeDescriptions.push_back({2, 0, VK_FORMAT_R32G32_SFLOAT   , offsetof(SubchunkVertex, texCoord)});
+    attributeDescriptions.push_back({3, 0, VK_FORMAT_R32_UINT        , offsetof(SubchunkVertex, textureId)});
     return attributeDescriptions;
 }
 
@@ -48,19 +49,12 @@ void Subchunk::generateMesh() {
     const int atlasHeightPixels = 320;
     const int atlasWidthIndices = atlasWidthPixels / tileSizePixels;
     const int atlasHeightIndices = atlasHeightPixels / tileSizePixels;
-    auto addFace = [&](glm::vec3 position0, glm::vec3 position1, glm::vec3 position2, glm::vec3 position3, glm::vec3 normal, int textureId) {
-        const int texCoordIndexU = textureId % atlasWidthIndices;
-        const int texCoordIndexV = textureId / atlasWidthIndices;
-        const float texCoordMinX = float(texCoordIndexU * tileSizePixels) / float(atlasWidthPixels);
-        const float texCoordMinY = float(texCoordIndexV * tileSizePixels) / float(atlasHeightPixels);
-        const float texCoordMaxX = texCoordMinX + float(tileSizePixels) / float(atlasWidthPixels);
-        const float texCoordMaxY = texCoordMinY + float(tileSizePixels) / float(atlasHeightPixels);
-
+    auto addFace = [&](glm::vec3 position0, glm::vec3 position1, glm::vec3 position2, glm::vec3 position3, glm::vec3 normal, uint32_t textureId) {
         const size_t startIndex = vertices.size();
-        vertices.push_back(SubchunkVertex{position0, normal, {texCoordMinX, texCoordMaxY}});
-        vertices.push_back(SubchunkVertex{position1, normal, {texCoordMaxX, texCoordMaxY}});
-        vertices.push_back(SubchunkVertex{position2, normal, {texCoordMaxX, texCoordMinY}});
-        vertices.push_back(SubchunkVertex{position3, normal, {texCoordMinX, texCoordMinY}});
+        vertices.push_back(SubchunkVertex{position0, normal, {0.0f, 1.0f}, textureId});
+        vertices.push_back(SubchunkVertex{position1, normal, {1.0f, 1.0f}, textureId});
+        vertices.push_back(SubchunkVertex{position2, normal, {1.0f, 0.0f}, textureId});
+        vertices.push_back(SubchunkVertex{position3, normal, {0.0f, 0.0f}, textureId});
 
         indices.push_back(startIndex + 0);
         indices.push_back(startIndex + 1);
