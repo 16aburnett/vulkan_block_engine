@@ -31,10 +31,13 @@ void KeyboardMovementController::moveInPlaneXZ(GLFWwindow* window, float deltaTi
     if (glfwGetKey(window, keys.moveLeft    ) == GLFW_PRESS) moveDir -= rightDir;
     if (glfwGetKey(window, keys.moveUp      ) == GLFW_PRESS) moveDir += upDir;
     if (glfwGetKey(window, keys.moveDown    ) == GLFW_PRESS) moveDir -= upDir;
+    
+    bool isSprinting = false;
+    if (glfwGetKey(window, keys.sprint      ) == GLFW_PRESS) isSprinting = !isSprinting;
 
     // Ensure we only apply movement if there is a significant input to avoid division by zero
     if (glm::dot(moveDir, moveDir) > std::numeric_limits<float>::epsilon()) {
-        gameObject.transform.translation += moveSpeed * deltaTime * glm::normalize(moveDir);
+        gameObject.transform.translation += (isSprinting ? sprintSpeed : moveSpeed) * deltaTime * glm::normalize(moveDir);
     }
 
 }
