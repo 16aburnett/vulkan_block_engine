@@ -30,7 +30,8 @@ FirstApp::FirstApp() {
     // Load textures first since game objects may depend on them
     loadTextures();
     loadGameObjects();
-    world = std::make_unique<World>(device, *textures["block_texture_atlas"]);
+    bufferDeletionQueue = std::make_unique<BufferDeletionQueue>(device, VoxSwapChain::MAX_FRAMES_IN_FLIGHT);
+    world = std::make_unique<World>(device, *textures["block_texture_atlas"], *bufferDeletionQueue);
 }
 
 FirstApp::~FirstApp() {}
@@ -129,6 +130,7 @@ void FirstApp::run() {
             pointLightSystem.update(frameInfo, ubo);
             uboBuffers[frameIndex]->writeToIndex(&ubo, 0);
             uboBuffers[frameIndex]->flushIndex(0);
+            world->update(frameInfo, viewerObject.transform.translation);
 
             // render
             renderer.beginSwapChainRenderPass(commandBuffer);
@@ -139,6 +141,9 @@ void FirstApp::run() {
             pointLightSystem.render(frameInfo);
             renderer.endSwapChainRenderPass(commandBuffer);
             renderer.endFrame();
+
+            // Clean up buffers that are no longer needed for this frame
+            bufferDeletionQueue->flush(frameIndex);
         }
     }
 

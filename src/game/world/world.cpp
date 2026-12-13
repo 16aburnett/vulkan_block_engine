@@ -7,7 +7,7 @@
 
 namespace vox {
 
-World::World(VoxDevice& device, VoxTexture& textureAtlas) : device(device), textureAtlas(textureAtlas) {
+World::World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue) : device(device), textureAtlas(textureAtlas), bufferDeletionQueue(bufferDeletionQueue) {
     pregenerateChunks();
 }
 
@@ -43,7 +43,7 @@ uint64_t World::packChunkIndex (int32_t i, int32_t k) {
 void World::pregenerateChunks () {
     std::cout << "Pre-generating World..." << std::endl;
     // Unload chunks that are outside the render distance
-    unloadChunksOutsideRenderDistance ();
+    unloadChunksOutsideRenderDistance (0);
 
     // Load chunks that are within the render distance
     loadChunksInRenderDistance ();
@@ -57,7 +57,7 @@ void World::pregenerateChunks () {
 }
 
 // Unloads chunks that are outside of the chunk render distance.
-void World::unloadChunksOutsideRenderDistance ()
+void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
 {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
         currentLoadPosition.x,
@@ -85,6 +85,7 @@ void World::unloadChunksOutsideRenderDistance ()
             continue;
         // This chunk is not within the bounds,
         // remove it
+        chunk->disposeMeshes(currentFrame);
         loadedChunks.erase (key);
         // store chunk's entities so they can be reloaded
         // NOTE: We may want to only store certain entities
@@ -127,7 +128,7 @@ void World::loadChunksInRenderDistance () {
             if (loadedChunks.contains(key))
                 continue;
             // chunk was not previously loaded, need to create a new chunk
-            loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, *this, x, z, textureAtlas));
+            loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, *this, x, z, textureAtlas, bufferDeletionQueue));
             std::cout << "Chunk '" << x << ", " << z << "' was loaded" << std::endl;
         }
     }
@@ -137,10 +138,10 @@ void World::loadChunksInRenderDistance () {
 // delay is over.
 void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
 {
-    double now = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
-    if (now - this->lastChunkGenerationTime >= this->chunkGenerationDelay)
-    {
-        for (auto& [key, chunk] : this->loadedChunks)
+    // double now = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
+    // if (now - lastChunkGenerationTime >= chunkGenerationDelay)
+    // {
+        for (auto& [key, chunk] : loadedChunks)
         {
             // Ensure chunk needs terrain generation
             if (!chunk->needsTerrainGeneration())
@@ -168,12 +169,12 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
 
             chunk->setNeedsTerrainGeneration(false);
             chunk->setNeedsMeshGeneration(true);
-            lastChunkGenerationTime = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
+            // lastChunkGenerationTime = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
             // We only want to generate terrain for 1 chunk at a time
-            if (!shouldGenerateAll)
-                break;
+            // if (!shouldGenerateAll)
+            //     break;
         }
-    }
+    // }
 }
 
 // Generates new meshes for chunks that need it.
@@ -233,24 +234,30 @@ void World::generateMeshesForChunksThatNeedIt ()
     }
 }
 
-void World::update(FrameInfo &frameInfo) {
-    // if (this.shouldLoadFollowPlayer)
-    //     this.currentLoadPosition.set (
-    //         player.position.x,
-    //         player.position.y,
-    //         player.position.z
-    //     );
+void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
+    if (shouldLoadFollowPlayer)
+        currentLoadPosition = playerPosition;
+
+    auto updateStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     // Unload chunks that are outside the render distance
-    unloadChunksOutsideRenderDistance ();
+    auto unloadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    unloadChunksOutsideRenderDistance (frameInfo.frameIndex);
+    auto unloadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // Load chunks that are within the render distance
+    auto loadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     loadChunksInRenderDistance ();
+    auto loadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // Generate terrain for empty loaded chunks
+    auto terrainStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     generateTerrainForEmptyChunks ();
+    auto terrainEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // Update the meshes of any chunk that changed
+    auto meshStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     generateMeshesForChunksThatNeedIt ();
+    auto meshEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // this.spawnMobs ();
     
@@ -263,6 +270,15 @@ void World::update(FrameInfo &frameInfo) {
     //     entity.update (deltaTime);
     //     updateEntitysContainingChunk (entity);
     // }
+
+    auto updateEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    const int reportThresholdMs = 5;
+    if (updateEndTimeMs - updateStartTimeMs > reportThresholdMs)
+        std::cout << "World update took " << (updateEndTimeMs - updateStartTimeMs) << " ms"
+            << " (Unload: " << (unloadEndTimeMs - unloadStartTimeMs) << " ms, Load: "
+            << (loadEndTimeMs - loadStartTimeMs) << " ms, Terrain: "
+            << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Mesh: "
+            << (meshEndTimeMs - meshStartTimeMs) << " ms)" << std::endl;
 }
 
 } // namespace vox

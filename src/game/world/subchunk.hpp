@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../buffer_deletion_queue.hpp"
 #include "block_id.hpp"
 #include "../../engine/vox_buffer.hpp"
 #include "../../engine/vox_texture.hpp"
@@ -40,7 +41,7 @@ struct SubchunkVertex {
  */
 class Subchunk {
 public:
-    Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas);
+    Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
     ~Subchunk();
 
     // Delete copy constructor and copy assignment operator to prevent copying
@@ -49,6 +50,7 @@ public:
 
     void initializeBlockIds();
     void generateMesh();
+    void disposeMesh(uint32_t currentFrame);
 
     void update();
     void bind(VkCommandBuffer commandBuffer);
@@ -79,6 +81,7 @@ private:
     VoxDevice& device;
     // Save a reference to the world this subchunk belongs to
     World& world;
+    BufferDeletionQueue& bufferDeletionQueue;
     std::unique_ptr<BlockId[]> blockIds;
 
     // Mesh-related resources

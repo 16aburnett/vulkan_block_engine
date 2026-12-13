@@ -6,6 +6,7 @@
 #include "../engine/vox_renderer.hpp"
 #include "../engine/vox_window.hpp"
 #include "../engine/vox_texture.hpp"
+#include "buffer_deletion_queue.hpp"
 #include "world/world.hpp"
 
 #include <unordered_map>
@@ -36,6 +37,7 @@ private:
     std::unique_ptr<VoxDescriptorPool> globalPool{};
     VoxGameObject::Map gameObjects;
     std::unordered_map<std::string, std::unique_ptr<VoxTexture>> textures;
+    std::unique_ptr<BufferDeletionQueue> bufferDeletionQueue;
     std::unique_ptr<World> world;
 };
 

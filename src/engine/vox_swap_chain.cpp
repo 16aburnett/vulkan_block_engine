@@ -111,9 +111,9 @@ VkResult VoxSwapChain::submitCommandBuffers(
   submitInfo.pSignalSemaphores = signalSemaphores;
 
   vkResetFences(device.device(), 1, &inFlightFences[currentFrame]);
-  if (vkQueueSubmit(device.graphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]) !=
-      VK_SUCCESS) {
-    throw std::runtime_error("failed to submit draw command buffer!");
+  VkResult resultQueueSubmit = vkQueueSubmit(device.graphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]);
+  if (resultQueueSubmit != VK_SUCCESS) {
+    throw std::runtime_error("failed to submit draw command buffer! VkResult: " + std::to_string(resultQueueSubmit));
   }
 
   VkPresentInfoKHR presentInfo = {};
@@ -128,11 +128,11 @@ VkResult VoxSwapChain::submitCommandBuffers(
 
   presentInfo.pImageIndices = imageIndex;
 
-  auto result = vkQueuePresentKHR(device.presentQueue(), &presentInfo);
+  VkResult resultPresent = vkQueuePresentKHR(device.presentQueue(), &presentInfo);
 
   currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 
-  return result;
+  return resultPresent;
 }
 
 void VoxSwapChain::createSwapChain() {

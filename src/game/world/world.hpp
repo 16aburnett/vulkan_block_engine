@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../buffer_deletion_queue.hpp"
 #include "chunk.hpp"
 #include "../vox_frame_info.hpp"
 
@@ -12,12 +13,14 @@ constexpr int WORLD_HEIGHT_IN_CHUNKS = 16;
 
 class World {
 public:
-    World(VoxDevice& device, VoxTexture& textureAtlas);
+    World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
     ~World();
 
     // Delete copy constructor and copy assignment operator to prevent copying
     World(const World&) = delete;
     World& operator=(const World&) = delete;
+
+    void update(FrameInfo &frameInfo, glm::vec3 playerPosition);
 
     // Getters and setters
     // Gets the block ID at the specified world coordinates
@@ -41,26 +44,26 @@ private:
     */
     static uint64_t packChunkIndex (int32_t i, int32_t k);
     void pregenerateChunks();
-    void unloadChunksOutsideRenderDistance();
+    void unloadChunksOutsideRenderDistance(uint32_t currentFrame);
     void loadChunksInRenderDistance();
     void generateTerrainForEmptyChunks(bool shouldGenerateAll = false);
     void generateMeshesForChunksThatNeedIt();
     // void spawnMobs();
     // void updateEntitysContainingChunk(Entity entity);
-    void update(FrameInfo &frameInfo);
 
     VoxDevice& device;
     VoxTexture& textureAtlas;
     // Maps chunk positions to their corresponding chunks
     // Chunk positions are packed into a 64-bit integer key
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> loadedChunks;
+    BufferDeletionQueue& bufferDeletionQueue;
     // Terrain generator for procedural world generation
     // std::unique_ptr<TerrainGenerator> terrainGenerator;
-    int chunkRenderDistance = 1;
+    int chunkRenderDistance = 5;
     float chunkGenerationDelay = 0.0f;
     float lastChunkGenerationTime = 0.0f;
 
-    bool shouldLoadFollowPlayer = false;
+    bool shouldLoadFollowPlayer = true;
     glm::vec3 currentLoadPosition{0.0f, 0.0f, 0.0f};
 
     // bool shouldShowChunkBoundaries;

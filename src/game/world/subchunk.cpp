@@ -25,8 +25,8 @@ std::vector<VkVertexInputAttributeDescription> SubchunkVertex::getAttributeDescr
     return attributeDescriptions;
 }
 
-Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas)
-    : device(device), world(world), chunkIndexX(chunkIndexX), subchunkIndexY(subchunkIndexY), chunkIndexZ(chunkIndexZ), texture(textureAtlas), blockIds(std::make_unique<BlockId[]>(SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE)) {
+Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
+    : device(device), world(world), chunkIndexX(chunkIndexX), subchunkIndexY(subchunkIndexY), chunkIndexZ(chunkIndexZ), texture(textureAtlas), bufferDeletionQueue(bufferDeletionQueue), blockIds(std::make_unique<BlockId[]>(SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE)) {
     initializeBlockIds();
 }
 
@@ -165,6 +165,18 @@ void Subchunk::generateMesh() {
     }
 
     needsMeshGeneration = false;
+}
+
+void Subchunk::disposeMesh(uint32_t currentFrame) {
+    // Add to the deletion queue so these will be properly disposed of when it is safe to do so.
+    bufferDeletionQueue.push(currentFrame, std::move(vertexBuffer));
+    bufferDeletionQueue.push(currentFrame, std::move(indexBuffer));
+    // Both buffers are now owned by the deletion queue, so these should now be nullptrs
+    // vertexBuffer.reset();
+    // indexBuffer.reset();
+    vertexCount = 0;
+    indexCount = 0;
+    hasIndexBuffer = false;
 }
 
 void Subchunk::update() {

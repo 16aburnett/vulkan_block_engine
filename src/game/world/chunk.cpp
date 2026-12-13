@@ -2,14 +2,14 @@
 
 namespace vox {
 
-Chunk::Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas)
-    : device(device), world(world), chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ), textureAtlas(textureAtlas) {
+Chunk::Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
+    : device(device), world(world), chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ), textureAtlas(textureAtlas), bufferDeletionQueue(bufferDeletionQueue) {
         initializeSubchunks();
 }
 
 void Chunk::initializeSubchunks() {
     for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
-        subchunks[i] = std::make_unique<Subchunk>(device, world, chunkIndexX, i, chunkIndexZ, textureAtlas);
+        subchunks[i] = std::make_unique<Subchunk>(device, world, chunkIndexX, i, chunkIndexZ, textureAtlas, bufferDeletionQueue);
     }
 }
 
@@ -17,6 +17,15 @@ void Chunk::generateMeshes() {
     for (auto &subchunk : subchunks) {
         if (subchunk) {
             subchunk->generateMesh();
+        }
+    }
+    setNeedsMeshGeneration(false);
+}
+
+void Chunk::disposeMeshes(uint32_t currentFrame) {
+    for (auto &subchunk : subchunks) {
+        if (subchunk) {
+            subchunk->disposeMesh(currentFrame);
         }
     }
 }

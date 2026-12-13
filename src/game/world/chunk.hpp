@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../buffer_deletion_queue.hpp"
 #include "subchunk.hpp"
 #include <array>
 
@@ -14,7 +15,7 @@ constexpr int CHUNK_HEIGHT = SUBCHUNKS_PER_CHUNK * SUBCHUNK_SIZE;
 
 class Chunk {
 public:
-    Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas);
+    Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
     ~Chunk() = default;
 
     // Delete copy constructor and copy assignment operator to prevent copying of Chunk instances
@@ -23,6 +24,7 @@ public:
 
     void initializeSubchunks();
     void generateMeshes();
+    void disposeMeshes(uint32_t currentFrame);
     void update();
 
     // Getters and setters
@@ -42,6 +44,7 @@ private:
     // This allows the chunk to access neighboring chunks and world data as needed
     World& world;
     VoxTexture& textureAtlas;
+    BufferDeletionQueue& bufferDeletionQueue;
     int chunkIndexX;
     int chunkIndexZ;
     // Terrain generation
