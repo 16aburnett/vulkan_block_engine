@@ -92,8 +92,8 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
             ++it;
             continue;
         }
-        // This chunk is not within the bounds,
-        // remove it
+        // This chunk is not within the bounds, so lets remove it
+        std::cout << "Unloading chunk '" << chunkIndexX << ", " << chunkIndexZ << "'" << std::endl;
         chunk->disposeMeshes(currentFrame);
         it = loadedChunks.erase (it);
         // store chunk's entities so they can be reloaded
@@ -113,7 +113,6 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
         //     entity.removeFromParent ();
         // }
         // chunk.disposeInstances ();
-        std::cout << "Chunk '" << chunkIndexX << ", " << chunkIndexZ << "' was removed" << std::endl;
     }
 }
 
@@ -137,8 +136,8 @@ void World::loadChunksInRenderDistance () {
             if (loadedChunks.contains(key))
                 continue;
             // chunk was not previously loaded, need to create a new chunk
+            std::cout << "Loading new chunk '" << x << ", " << z << "'" << std::endl;
             loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, *this, x, z, textureAtlas, bufferDeletionQueue));
-            std::cout << "Chunk '" << x << ", " << z << "' was loaded" << std::endl;
         }
     }
 }
