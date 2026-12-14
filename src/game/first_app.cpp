@@ -111,6 +111,10 @@ void FirstApp::run() {
 
         if (auto commandBuffer = renderer.beginFrame()) {
             int frameIndex = renderer.getFrameIndex();
+
+            // Clean up buffers that were deleted in the previous instance of this frame index
+            bufferDeletionQueue->flush(frameIndex);
+
             FrameInfo frameInfo{
                 frameIndex,
                 frameTime,
@@ -119,6 +123,7 @@ void FirstApp::run() {
                 globalDescriptorSets[frameIndex],
                 textureDescriptorSets,
                 gameObjects,
+                MAX_BUFFER_UPLOADS_PER_FRAME // Set the number of buffer uploads allowed for this frame
             };
 
             // update
@@ -131,6 +136,9 @@ void FirstApp::run() {
             uboBuffers[frameIndex]->flushIndex(0);
             world->update(frameInfo, viewerObject.transform.translation);
 
+            // Wait for any previous GPU uploads to complete before rendering
+            device.recordTransferToVertexBufferBarrier(frameInfo.commandBuffer);
+
             // render
             renderer.beginSwapChainRenderPass(commandBuffer);
             simpleRenderSystem.renderGameObjects(frameInfo);
@@ -140,9 +148,6 @@ void FirstApp::run() {
             pointLightSystem.render(frameInfo);
             renderer.endSwapChainRenderPass(commandBuffer);
             renderer.endFrame();
-
-            // Clean up buffers that are no longer needed for this frame
-            bufferDeletionQueue->flush(frameIndex);
         }
     }
 

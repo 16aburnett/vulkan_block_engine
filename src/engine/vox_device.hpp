@@ -60,6 +60,11 @@ class VoxDevice {
   VkCommandBuffer beginSingleTimeCommands();
   void endSingleTimeCommands(VkCommandBuffer commandBuffer);
   void copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
+  // Copies data from the source buffer to the destination buffer using the provided command buffer.
+  // This does not submit the command buffer; it only records the copy command.
+  void recordCopyBuffer(VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
+  // Records a memory barrier to ensure that any transfer writes to the buffer are visible to subsequent transfer reads.
+  void recordTransferToVertexBufferBarrier(VkCommandBuffer commandBuffer);
   void copyBufferToImage(
       VkBuffer buffer, VkImage image, uint32_t width, uint32_t height, uint32_t layerCount);
   void createImageWithInfo(

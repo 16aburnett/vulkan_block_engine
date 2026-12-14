@@ -161,16 +161,30 @@ void Subchunk::generateMesh() {
     state = SubchunkState::MeshReadyNotUploaded;
 }
 
-void Subchunk::uploadMesh() {
+void Subchunk::uploadMesh(FrameInfo &frameInfo) {
     if (state != SubchunkState::MeshReadyNotUploaded)
         return;
 
+    // Ensure there is something to upload
+    // This shouldnt be the case if the mesh is ready
+    if (vertices.empty())
+        return;
+
+    std::cout << "Uploading subchunk mesh '" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << "' (" << vertices.size() << " vertices, " << indices.size() << " indices)" << std::endl;
+
     // Migrate the generated vertices and indices to GPU buffers
-    createVertexBuffer(vertices);
+    createVertexBuffer(frameInfo, vertices);
+    // FIXME: We always have indices with vertices, so remove this check
     if (!indices.empty()) {
-        createIndexBuffer(indices);
+        createIndexBuffer(frameInfo, indices);
     }
 
+    // Only decrement once per subchunk upload
+    if (frameInfo.bufferUploadsLeftForFrame > 0) {
+        frameInfo.bufferUploadsLeftForFrame--;
+    }
+
+    // Even though the upload is async, we consider the subchunk ready immediately after issuing the upload commands.
     state = SubchunkState::Ready;
 }
 
@@ -226,7 +240,7 @@ BlockId Subchunk::getBlockId(int localX, int localY, int localZ) {
     return blockIds[index];
 }
 
-void Subchunk::createVertexBuffer(const std::vector<SubchunkVertex>& vertices) {
+void Subchunk::createVertexBuffer(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices) {
     // Ensure there are vertices to create a buffer for
     if (vertices.empty()) {
         vertexCount = 0;
@@ -240,15 +254,15 @@ void Subchunk::createVertexBuffer(const std::vector<SubchunkVertex>& vertices) {
     // GPU cannot read from host heap memory directly (not driver-allocated), so we first
     // copy into a staging buffer: memory the Vulkan driver allocated as HOST_VISIBLE,
     // meaning both the CPU (via map/write) and GPU (via DMA) can access it.
-    VoxBuffer stagingBuffer{
+    std::unique_ptr<VoxBuffer> stagingBuffer = std::make_unique<VoxBuffer>(
         device,
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-    };
-    stagingBuffer.map();
-    stagingBuffer.writeToBuffer((void*)vertices.data());
+    );
+    stagingBuffer->map();
+    stagingBuffer->writeToBuffer((void*)vertices.data());
 
     // Create the GPU-only index buffer (delete old one if it exists)
     // if (vertexBuffer)
@@ -261,10 +275,14 @@ void Subchunk::createVertexBuffer(const std::vector<SubchunkVertex>& vertices) {
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
-    device.copyBuffer(stagingBuffer.getBuffer(), vertexBuffer->getBuffer(), bufferSize);
+    device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), vertexBuffer->getBuffer(), bufferSize);
+
+    // Schedule the staging buffer for deletion after the GPU has finished using it
+    // We need this as the copy command is async
+    bufferDeletionQueue.push(frameInfo.frameIndex, std::move(stagingBuffer));
 }
 
-void Subchunk::createIndexBuffer(const std::vector<uint32_t>& indices) {
+void Subchunk::createIndexBuffer(FrameInfo &frameInfo, const std::vector<uint32_t>& indices) {
     indexCount = static_cast<uint32_t>(indices.size());
     hasIndexBuffer = indexCount > 0;
 
@@ -280,15 +298,15 @@ void Subchunk::createIndexBuffer(const std::vector<uint32_t>& indices) {
     // GPU cannot read from host heap memory directly (not driver-allocated), so we first
     // copy into a staging buffer: memory the Vulkan driver allocated as HOST_VISIBLE,
     // meaning both the CPU (via map/write) and GPU (via DMA) can access it.
-    VoxBuffer stagingBuffer{
+    std::unique_ptr<VoxBuffer> stagingBuffer = std::make_unique<VoxBuffer>(
         device,
         indexSize,
         indexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-    };
-    stagingBuffer.map();
-    stagingBuffer.writeToBuffer((void*)indices.data());
+    );
+    stagingBuffer->map();
+    stagingBuffer->writeToBuffer((void*)indices.data());
 
     // Create the GPU-only index buffer
     indexBuffer = std::make_unique<VoxBuffer>(
@@ -300,7 +318,11 @@ void Subchunk::createIndexBuffer(const std::vector<uint32_t>& indices) {
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
-    device.copyBuffer(stagingBuffer.getBuffer(), indexBuffer->getBuffer(), bufferSize);
+    device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), indexBuffer->getBuffer(), bufferSize);
+
+    // Schedule the staging buffer for deletion after the GPU has finished using it
+    // We need this as the copy command is async
+    bufferDeletionQueue.push(frameInfo.frameIndex, std::move(stagingBuffer));
 }
 
 } // namespace vox

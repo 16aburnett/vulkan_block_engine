@@ -54,7 +54,8 @@ void World::pregenerateChunks () {
     // Update the meshes of any chunk that changed
     generateMeshesForChunksThatNeedIt ();
 
-    uploadMeshesForChunksThatNeedIt ();
+    // FIXME: We need frameinfo but that doesnt exist at this point
+    // uploadMeshesForChunksThatNeedIt ();
 
     std::cout << "Finished pre-generating world" << std::endl;
 }
@@ -247,8 +248,7 @@ void World::generateMeshesForChunksThatNeedIt ()
     }
 }
 
-void World::uploadMeshesForChunksThatNeedIt ()
-{
+void World::uploadMeshesForChunksThatNeedIt (FrameInfo &frameInfo) {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
         currentLoadPosition.x,
         currentLoadPosition.y,
@@ -261,6 +261,9 @@ void World::uploadMeshesForChunksThatNeedIt ()
     int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
     for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
         for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
+            if (frameInfo.bufferUploadsLeftForFrame <= 0) {
+                break; // Stop uploading if we've reached the limit for this frame
+            }
             uint64_t key = packChunkIndex(x, z);
 
             // ensure chunk exists
@@ -274,8 +277,7 @@ void World::uploadMeshesForChunksThatNeedIt ()
             if (!chunk->hasSubchunksThatNeedToUploadMesh())
                 continue;
 
-            std::cout << "Uploading meshes for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
-            chunk->uploadMeshes();
+            chunk->uploadMeshes(frameInfo);
         }
     }
 }
@@ -307,7 +309,7 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
 
     // Upload the mesh data to the GPU for any chunk that has a new mesh
     auto uploadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
-    uploadMeshesForChunksThatNeedIt ();
+    uploadMeshesForChunksThatNeedIt (frameInfo);
     auto uploadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // this.spawnMobs ();
@@ -330,7 +332,8 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
             << (loadEndTimeMs - loadStartTimeMs) << " ms, Terrain: "
             << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Mesh: "
             << (meshEndTimeMs - meshStartTimeMs) << " ms, Upload: "
-            << (uploadEndTimeMs - uploadStartTimeMs) << " ms)" << std::endl;
+            << (uploadEndTimeMs - uploadStartTimeMs) << " ms, Uploads: "
+            << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << ")" << std::endl;
 }
 
 } // namespace vox

@@ -5,6 +5,7 @@
 #include "../../engine/vox_buffer.hpp"
 #include "../../engine/vox_texture.hpp"
 #include "../vox_game_object.hpp"
+#include "../vox_frame_info.hpp"
 
 #include <glm/ext/vector_float3.hpp>
 
@@ -57,7 +58,7 @@ public:
 
     void initializeBlockIds();
     void generateMesh();
-    void uploadMesh();
+    void uploadMesh(FrameInfo &frameInfo);
     void disposeMesh(uint32_t currentFrame);
 
     void update();
@@ -83,8 +84,8 @@ public:
     int positionY;
     int positionZ;
 private:
-    void createVertexBuffer(const std::vector<SubchunkVertex>& vertices);
-    void createIndexBuffer(const std::vector<uint32_t>& indices);
+    void createVertexBuffer(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
+    void createIndexBuffer(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
 
     VoxDevice& device;
     // Save a reference to the world this subchunk belongs to

@@ -40,7 +40,7 @@ public:
     bool hasSubchunksThatNeedMeshGeneration() const;
     void generateMeshes(ChunkNeighbors neighbors);
     bool hasSubchunksThatNeedToUploadMesh() const;
-    void uploadMeshes();
+    void uploadMeshes(FrameInfo &frameInfo);
     void disposeMeshes(uint32_t currentFrame);
     void update();
 

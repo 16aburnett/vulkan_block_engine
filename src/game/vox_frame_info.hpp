@@ -9,6 +9,8 @@ namespace vox {
 
 #define MAX_POINT_LIGHTS 16
 
+constexpr uint8_t MAX_BUFFER_UPLOADS_PER_FRAME = 4;
+
 struct PointLight {
     alignas(16) glm::vec4 position{}; // w is unused
     alignas(16) glm::vec4 color{}; // w is intensity
@@ -36,6 +38,9 @@ struct FrameInfo {
     VkDescriptorSet textureDescriptorSet;
     // Storing a map to all the game objects so any system has access to all the game objects
     VoxGameObject::Map &gameObjects;
+    // Keeps track of how many buffer uploads are left for this frame
+    // We only want to do a few buffer uploads to avoid stalling the frame for too long
+    uint8_t bufferUploadsLeftForFrame{MAX_BUFFER_UPLOADS_PER_FRAME};
 };
 
 } // namespace vox

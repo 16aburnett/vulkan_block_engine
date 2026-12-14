@@ -49,10 +49,13 @@ bool Chunk::hasSubchunksThatNeedToUploadMesh() const {
     return false;
 }
 
-void Chunk::uploadMeshes() {
+void Chunk::uploadMeshes(FrameInfo &frameInfo) {
     for (auto &subchunk : subchunks) {
+        if (frameInfo.bufferUploadsLeftForFrame <= 0) {
+            break; // Stop uploading if we've reached the limit for this frame
+        }
         if (subchunk && subchunk->getState() == SubchunkState::MeshReadyNotUploaded) {
-            subchunk->uploadMesh();
+            subchunk->uploadMesh(frameInfo);
         }
     }
 }
