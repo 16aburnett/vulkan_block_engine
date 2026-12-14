@@ -13,13 +13,48 @@ void Chunk::initializeSubchunks() {
     }
 }
 
-void Chunk::generateMeshes() {
+bool Chunk::hasSubchunksThatNeedMeshGeneration() const {
+    // FIXME: We should probably just use a counter to track this
+    // uint8_t dirtyOrEmptySubchunkCount = 16
+    // And just decrement it whenever a subchunk gets its mesh generated
+    // Might be better than searching through all subchunks every frame, for every chunk
+    for (const auto &subchunk : subchunks) {
+        if (subchunk && subchunk->getState() == SubchunkState::NoMesh) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Chunk::generateMeshes(ChunkNeighbors neighbors) {
+    // FIXME: Need to do something with chunk neighbors
+    // Chunk neighbors make it easier to do face culling at chunk boundaries
     for (auto &subchunk : subchunks) {
-        if (subchunk) {
+        if (subchunk && subchunk->getState() == SubchunkState::NoMesh) {
             subchunk->generateMesh();
         }
     }
-    setNeedsMeshGeneration(false);
+}
+
+bool Chunk::hasSubchunksThatNeedToUploadMesh() const {
+    // FIXME: We should probably just use a counter to track this
+    // uint8_t dirtyOrEmptySubchunkCount = 16
+    // And just decrement it whenever a subchunk gets its mesh generated
+    // Might be better than searching through all subchunks every frame, for every chunk
+    for (const auto &subchunk : subchunks) {
+        if (subchunk && subchunk->getState() == SubchunkState::MeshReadyNotUploaded) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Chunk::uploadMeshes() {
+    for (auto &subchunk : subchunks) {
+        if (subchunk && subchunk->getState() == SubchunkState::MeshReadyNotUploaded) {
+            subchunk->uploadMesh();
+        }
+    }
 }
 
 void Chunk::disposeMeshes(uint32_t currentFrame) {

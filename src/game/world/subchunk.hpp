@@ -17,6 +17,13 @@ constexpr int SUBCHUNK_SIZE = 16;
 // Forward declaration of the World class to avoid circular dependency
 class World;
 
+enum class SubchunkState : uint8_t {
+    NoMesh,     // Created but block data not finalized yet (tracked via containing Chunk State)
+    MeshQueued, // Mesh generation has been queued but not yet completed
+    MeshReadyNotUploaded,  // Mesh has been generated, but not yet uploaded to the device
+    Ready       // Mesh has been generated and uploaded to the device, ready for rendering
+};
+
 struct SubchunkVertex {
     glm::vec3 localPos;   // 12 bytes (local chunk position, e.g., 0..16)
     glm::vec3 normal;     // 12 bytes (local normal vector)
@@ -50,6 +57,7 @@ public:
 
     void initializeBlockIds();
     void generateMesh();
+    void uploadMesh();
     void disposeMesh(uint32_t currentFrame);
 
     void update();
@@ -60,6 +68,8 @@ public:
     BlockId getBlockId(int localX, int localY, int localZ);
     uint32_t getVertexCount() const { return vertexCount; }
     uint32_t getIndexCount() const { return indexCount; }
+    SubchunkState getState() const { return state; }
+    void setState(SubchunkState newState) { state = newState; }
 
     TransformComponent transform{};
     // The texture atlas
@@ -72,8 +82,6 @@ public:
     int positionX;
     int positionY;
     int positionZ;
-    // Mesh generation
-    bool needsMeshGeneration = true;
 private:
     void createVertexBuffer(const std::vector<SubchunkVertex>& vertices);
     void createIndexBuffer(const std::vector<uint32_t>& indices);
@@ -85,8 +93,12 @@ private:
     std::unique_ptr<BlockId[]> blockIds;
 
     // Mesh-related resources
+    SubchunkState state = SubchunkState::NoMesh;
+    std::vector<SubchunkVertex> vertices;
+    std::vector<uint32_t> indices;
     std::unique_ptr<VoxBuffer> vertexBuffer;
     uint32_t vertexCount = 0;
+    // FIXME: We really probably dont need hasIndexBuffer, we will always have an index buffer
     bool hasIndexBuffer{false};
     std::unique_ptr<VoxBuffer> indexBuffer;
     uint32_t indexCount = 0;

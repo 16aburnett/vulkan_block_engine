@@ -39,10 +39,10 @@ void Subchunk::initializeBlockIds() {
 }
 
 void Subchunk::generateMesh() {
-    if (!needsMeshGeneration) return;
+    if (state != SubchunkState::NoMesh) return;
 
-    std::vector<SubchunkVertex> vertices;
-    std::vector<uint32_t> indices;
+    vertices.clear();
+    indices.clear();
 
     const int tileSizePixels = 16;
     const int atlasWidthPixels = 160;
@@ -158,13 +158,20 @@ void Subchunk::generateMesh() {
         }
     }
 
+    state = SubchunkState::MeshReadyNotUploaded;
+}
+
+void Subchunk::uploadMesh() {
+    if (state != SubchunkState::MeshReadyNotUploaded)
+        return;
+
     // Migrate the generated vertices and indices to GPU buffers
     createVertexBuffer(vertices);
     if (!indices.empty()) {
         createIndexBuffer(indices);
     }
 
-    needsMeshGeneration = false;
+    state = SubchunkState::Ready;
 }
 
 void Subchunk::disposeMesh(uint32_t currentFrame) {
@@ -243,7 +250,9 @@ void Subchunk::createVertexBuffer(const std::vector<SubchunkVertex>& vertices) {
     stagingBuffer.map();
     stagingBuffer.writeToBuffer((void*)vertices.data());
 
-    // Create the GPU-only index buffer
+    // Create the GPU-only index buffer (delete old one if it exists)
+    // if (vertexBuffer)
+    //     bufferDeletionQueue.push(std::move(vertexBuffer));
     vertexBuffer = std::make_unique<VoxBuffer>(
         device,
         vertexSize,

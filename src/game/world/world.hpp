@@ -48,6 +48,7 @@ private:
     void loadChunksInRenderDistance();
     void generateTerrainForEmptyChunks(bool shouldGenerateAll = false);
     void generateMeshesForChunksThatNeedIt();
+    void uploadMeshesForChunksThatNeedIt();
     // void spawnMobs();
     // void updateEntitysContainingChunk(Entity entity);
 

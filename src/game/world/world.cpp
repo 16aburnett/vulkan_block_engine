@@ -53,6 +53,9 @@ void World::pregenerateChunks () {
 
     // Update the meshes of any chunk that changed
     generateMeshesForChunksThatNeedIt ();
+
+    uploadMeshesForChunksThatNeedIt ();
+
     std::cout << "Finished pre-generating world" << std::endl;
 }
 
@@ -72,8 +75,11 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
     int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
     int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
     // Unload chunks that are outside the render distance
-    for (auto &[key, chunk] : loadedChunks)
+    // Use iterator so we can safely erase elements while iterating
+    for (auto it = loadedChunks.begin(); it != loadedChunks.end(); )
     {
+        auto key = it->first;
+        auto& chunk = it->second;
         // Ensure chunk is not within the render distance XZ plane
         int chunkIndexX = chunk->getIndexX();
         int chunkIndexZ = chunk->getIndexZ();
@@ -81,12 +87,14 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
             chunkIndexX <= chunkUpperBoundX;
         bool isWithinBoundsZ = chunkLowerBoundZ <= chunkIndexZ &&
             chunkIndexZ <= chunkUpperBoundZ;
-        if (isWithinBoundsX && isWithinBoundsZ)
+        if (isWithinBoundsX && isWithinBoundsZ) {
+            ++it;
             continue;
+        }
         // This chunk is not within the bounds,
         // remove it
         chunk->disposeMeshes(currentFrame);
-        loadedChunks.erase (key);
+        it = loadedChunks.erase (it);
         // store chunk's entities so they can be reloaded
         // NOTE: We may want to only store certain entities
         // Minecraft typically only saves mobs that the player interacted with
@@ -144,13 +152,15 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
         for (auto& [key, chunk] : loadedChunks)
         {
             // Ensure chunk needs terrain generation
-            if (!chunk->needsTerrainGeneration())
+            if (chunk->getState() != ChunkState::Empty)
                 continue;
             // terrainGenerator.generateTerrainForChunk (
             //     chunk->chunkPosX,
             //     chunk->chunkPosZ
             // );
+            chunk->setState(ChunkState::TerrainQueued);
 
+            // We will want this running on a separate thread
             // TEMP: Generate terrain for the chunk stack
             std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
             // Just generate a flat world for now
@@ -167,8 +177,7 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
                 }
             }
 
-            chunk->setNeedsTerrainGeneration(false);
-            chunk->setNeedsMeshGeneration(true);
+            chunk->setState(ChunkState::Ready);
             // lastChunkGenerationTime = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
             // We only want to generate terrain for 1 chunk at a time
             // if (!shouldGenerateAll)
@@ -203,23 +212,27 @@ void World::generateMeshesForChunksThatNeedIt ()
             auto& chunk = this->loadedChunks.at (key);
 
             // Ensure chunk needs a new mesh
-            if (!chunk->needsMeshGeneration())
+            if (!chunk->hasSubchunksThatNeedMeshGeneration())
                 continue;
             // Ensure that neighboring meshes have their terrain generated
             // This is needed so that we can eliminate unneeded faces at chunk boundaries
             // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
             uint64_t northKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()+1);
-            bool isNorthGenerated = this->loadedChunks.contains (northKey)
-                && !loadedChunks.at (northKey)->needsTerrainGeneration();
+            bool hasNorth = this->loadedChunks.contains (northKey);
+            Chunk* northChunk = hasNorth ? loadedChunks.at(northKey).get() : nullptr;
+            bool isNorthGenerated = hasNorth && northChunk->getState() == ChunkState::Ready;
             uint64_t eastKey  = packChunkIndex(chunk->getIndexX()+1, chunk->getIndexZ());
-            bool isEastGenerated = this->loadedChunks.contains (eastKey)
-                && !loadedChunks.at (eastKey)->needsTerrainGeneration();
+            bool hasEast = this->loadedChunks.contains (eastKey);
+            Chunk* eastChunk = hasEast ? loadedChunks.at(eastKey).get() : nullptr;
+            bool isEastGenerated = hasEast && eastChunk->getState() == ChunkState::Ready;
             uint64_t southKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()-1);
-            bool isSouthGenerated = this->loadedChunks.contains (southKey)
-                && !loadedChunks.at (southKey)->needsTerrainGeneration();
+            bool hasSouth = this->loadedChunks.contains (southKey);
+            Chunk* southChunk = hasSouth ? loadedChunks.at(southKey).get() : nullptr;
+            bool isSouthGenerated = hasSouth && southChunk->getState() == ChunkState::Ready;
             uint64_t westKey  = packChunkIndex(chunk->getIndexX()-1, chunk->getIndexZ());
-            bool isWestGenerated = this->loadedChunks.contains (westKey)
-                && !loadedChunks.at (westKey)->needsTerrainGeneration();
+            bool hasWest = this->loadedChunks.contains (westKey);
+            Chunk* westChunk = hasWest ? loadedChunks.at(westKey).get() : nullptr;
+            bool isWestGenerated = hasWest && westChunk->getState() == ChunkState::Ready;
             if (!isNorthGenerated
                 || !isEastGenerated
                 || !isSouthGenerated
@@ -229,7 +242,40 @@ void World::generateMeshesForChunksThatNeedIt ()
             }
 
             std::cout << "Generating meshes for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
-            chunk->generateMeshes();
+            chunk->generateMeshes({northChunk, southChunk, eastChunk, westChunk});
+        }
+    }
+}
+
+void World::uploadMeshesForChunksThatNeedIt ()
+{
+    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
+        currentLoadPosition.x,
+        currentLoadPosition.y,
+        currentLoadPosition.z
+    );
+    // This ignores the chunks that are loaded, but outside the render distance
+    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
+    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
+    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
+    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
+    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
+        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
+            uint64_t key = packChunkIndex(x, z);
+
+            // ensure chunk exists
+            // this really should not happen, but check
+            if (!this->loadedChunks.contains (key))
+                continue;
+
+            auto& chunk = this->loadedChunks.at (key);
+
+            // Ensure chunk needs a new mesh
+            if (!chunk->hasSubchunksThatNeedToUploadMesh())
+                continue;
+
+            std::cout << "Uploading meshes for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+            chunk->uploadMeshes();
         }
     }
 }
@@ -259,6 +305,11 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     generateMeshesForChunksThatNeedIt ();
     auto meshEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
+    // Upload the mesh data to the GPU for any chunk that has a new mesh
+    auto uploadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    uploadMeshesForChunksThatNeedIt ();
+    auto uploadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+
     // this.spawnMobs ();
     
     for (const auto& [key, chunk] : loadedChunks)
@@ -278,7 +329,8 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
             << " (Unload: " << (unloadEndTimeMs - unloadStartTimeMs) << " ms, Load: "
             << (loadEndTimeMs - loadStartTimeMs) << " ms, Terrain: "
             << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Mesh: "
-            << (meshEndTimeMs - meshStartTimeMs) << " ms)" << std::endl;
+            << (meshEndTimeMs - meshStartTimeMs) << " ms, Upload: "
+            << (uploadEndTimeMs - uploadStartTimeMs) << " ms)" << std::endl;
 }
 
 } // namespace vox

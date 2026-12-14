@@ -9,9 +9,23 @@ namespace vox {
 
 // Forward declaration of the World class to avoid circular dependency
 class World;
+class Chunk;
 
 constexpr int SUBCHUNKS_PER_CHUNK = 16;
 constexpr int CHUNK_HEIGHT = SUBCHUNKS_PER_CHUNK * SUBCHUNK_SIZE;
+
+enum class ChunkState : uint8_t {
+    Empty,         // Created but not yet populated
+    TerrainQueued, // Terrain generation has been queued but not yet completed
+    Ready          // Terrain has been generated (subchunks handle meshing)
+};
+
+struct ChunkNeighbors {
+    Chunk* north = nullptr;
+    Chunk* south = nullptr;
+    Chunk* east = nullptr;
+    Chunk* west = nullptr;
+};
 
 class Chunk {
 public:
@@ -23,17 +37,18 @@ public:
     Chunk &operator=(const Chunk &) = delete;
 
     void initializeSubchunks();
-    void generateMeshes();
+    bool hasSubchunksThatNeedMeshGeneration() const;
+    void generateMeshes(ChunkNeighbors neighbors);
+    bool hasSubchunksThatNeedToUploadMesh() const;
+    void uploadMeshes();
     void disposeMeshes(uint32_t currentFrame);
     void update();
 
     // Getters and setters
     int getIndexX() const { return chunkIndexX; }
     int getIndexZ() const { return chunkIndexZ; }
-    bool needsTerrainGeneration() const { return needsTerrainGeneration_; }
-    bool needsMeshGeneration() const { return needsMeshGeneration_; }
-    void setNeedsTerrainGeneration(bool needsTerrainGeneration) { needsTerrainGeneration_ = needsTerrainGeneration; }
-    void setNeedsMeshGeneration(bool needsMeshGeneration) { needsMeshGeneration_ = needsMeshGeneration; }
+    ChunkState getState() const { return state; }
+    void setState(ChunkState newState) { state = newState; }
     BlockId getBlockId(int localX, int localY, int localZ);
     void setBlockId(int localX, int localY, int localZ, BlockId blockId);
     const std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK>& getSubchunks() const { return subchunks; }
@@ -48,8 +63,7 @@ private:
     int chunkIndexX;
     int chunkIndexZ;
     // Terrain generation
-    bool needsTerrainGeneration_ = true;
-    bool needsMeshGeneration_ = true;
+    ChunkState state = ChunkState::Empty;
     std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK> subchunks;
 };
 
