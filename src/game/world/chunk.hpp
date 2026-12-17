@@ -3,6 +3,7 @@
 #include "../buffer_deletion_queue.hpp"
 #include "subchunk.hpp"
 #include <array>
+#include "world_common.hpp"
 
 
 namespace vox {
@@ -10,9 +11,6 @@ namespace vox {
 // Forward declaration of the World class to avoid circular dependency
 class World;
 class Chunk;
-
-constexpr int SUBCHUNKS_PER_CHUNK = 16;
-constexpr int CHUNK_HEIGHT = SUBCHUNKS_PER_CHUNK * SUBCHUNK_SIZE;
 
 enum class ChunkState : uint8_t {
     Empty,         // Created but not yet populated
@@ -38,7 +36,6 @@ public:
 
     void initializeSubchunks();
     bool hasSubchunksThatNeedMeshGeneration() const;
-    void generateMeshes(ChunkNeighbors neighbors);
     bool hasSubchunksThatNeedToUploadMesh() const;
     void uploadMeshes(FrameInfo &frameInfo);
     void disposeMeshes(uint32_t currentFrame);
@@ -53,6 +50,7 @@ public:
     void setBlockId(int localX, int localY, int localZ, BlockId blockId);
     const std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK>& getSubchunks() const { return subchunks; }
 
+    std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK> subchunks;
 private:
     VoxDevice &device;
     // Save a reference to the world this chunk belongs to
@@ -64,7 +62,6 @@ private:
     int chunkIndexZ;
     // Terrain generation
     ChunkState state = ChunkState::Empty;
-    std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK> subchunks;
 };
 
 } // namespace vox

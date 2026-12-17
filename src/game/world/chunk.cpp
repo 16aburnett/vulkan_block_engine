@@ -26,16 +26,6 @@ bool Chunk::hasSubchunksThatNeedMeshGeneration() const {
     return false;
 }
 
-void Chunk::generateMeshes(ChunkNeighbors neighbors) {
-    // FIXME: Need to do something with chunk neighbors
-    // Chunk neighbors make it easier to do face culling at chunk boundaries
-    for (auto &subchunk : subchunks) {
-        if (subchunk && subchunk->getState() == SubchunkState::NoMesh) {
-            subchunk->generateMesh();
-        }
-    }
-}
-
 bool Chunk::hasSubchunksThatNeedToUploadMesh() const {
     // FIXME: We should probably just use a counter to track this
     // uint8_t dirtyOrEmptySubchunkCount = 16

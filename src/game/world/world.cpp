@@ -1,6 +1,8 @@
 #include "world.hpp"
 
 #include "chunk.hpp"
+#include "mesh_generation.hpp"
+#include "terrain_generation.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -60,7 +62,6 @@ void World::pregenerateChunks () {
     std::cout << "Finished pre-generating world" << std::endl;
 }
 
-// Unloads chunks that are outside of the chunk render distance.
 void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
 {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
@@ -142,52 +143,29 @@ void World::loadChunksInRenderDistance () {
     }
 }
 
-// Attempts to generate terrain for chunks if the terrain generation
-// delay is over.
 void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
 {
-    // double now = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
-    // if (now - lastChunkGenerationTime >= chunkGenerationDelay)
-    // {
-        for (auto& [key, chunk] : loadedChunks)
-        {
-            // Ensure chunk needs terrain generation
-            if (chunk->getState() != ChunkState::Empty)
-                continue;
-            // terrainGenerator.generateTerrainForChunk (
-            //     chunk->chunkPosX,
-            //     chunk->chunkPosZ
-            // );
-            chunk->setState(ChunkState::TerrainQueued);
+    for (auto& [key, chunk] : loadedChunks)
+    {
+        // Ensure chunk needs terrain generation
+        if (chunk->getState() != ChunkState::Empty)
+            continue;
 
-            // We will want this running on a separate thread
-            // TEMP: Generate terrain for the chunk stack
-            std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
-            // Just generate a flat world for now
-            for (int i = 0; i < SUBCHUNK_SIZE; ++i) {
-                for (int k = 0; k < SUBCHUNK_SIZE; ++k) {
-                    int y = 5 + i + k;
-                    chunk->setBlockId(i, y, k, BlockId::Grass);
-                    for (int j = 0; j < 3; ++j) {
-                        chunk->setBlockId(i, y - j - 1, k, BlockId::Dirt);
-                    }
-                    for (int j = y - 4; j >= 0; --j) {
-                        chunk->setBlockId(i, j, k, BlockId::Stone);
-                    }
-                }
+        chunk->setState(ChunkState::TerrainQueued);
+
+        std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+
+        auto chunkData = generateSimpleTerrain(chunk->getIndexX(), chunk->getIndexZ());
+        for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
+            if (chunk->subchunks[subchunkIndex]) {
+                chunk->subchunks[subchunkIndex]->blockIds = chunkData->subchunkDatas[subchunkIndex];
             }
-
-            chunk->setState(ChunkState::Ready);
-            // lastChunkGenerationTime = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000000.0;
-            // We only want to generate terrain for 1 chunk at a time
-            // if (!shouldGenerateAll)
-            //     break;
         }
-    // }
+
+        chunk->setState(ChunkState::Ready);
+    }
 }
 
-// Generates new meshes for chunks that need it.
-// Chunks keep track of whether their meshes need updating
 void World::generateMeshesForChunksThatNeedIt ()
 {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
@@ -203,36 +181,32 @@ void World::generateMeshesForChunksThatNeedIt ()
     for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
         for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
             uint64_t key = packChunkIndex(x, z);
+            auto chunkIt = loadedChunks.find (key);
 
-            // ensure chunk exists
-            // this really should not happen, but check
-            if (!this->loadedChunks.contains (key))
+            // Ensure chunk exists
+            if (chunkIt == loadedChunks.end())
                 continue;
+            auto& chunk = chunkIt->second;
 
-            auto& chunk = this->loadedChunks.at (key);
+            // Ensure the chunk is ready for mesh generation
+            if (chunk->getState() != ChunkState::Ready)
+                continue;
 
             // Ensure chunk needs a new mesh
             if (!chunk->hasSubchunksThatNeedMeshGeneration())
                 continue;
+
             // Ensure that neighboring meshes have their terrain generated
             // This is needed so that we can eliminate unneeded faces at chunk boundaries
             // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
-            uint64_t northKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()+1);
-            bool hasNorth = this->loadedChunks.contains (northKey);
-            Chunk* northChunk = hasNorth ? loadedChunks.at(northKey).get() : nullptr;
-            bool isNorthGenerated = hasNorth && northChunk->getState() == ChunkState::Ready;
-            uint64_t eastKey  = packChunkIndex(chunk->getIndexX()+1, chunk->getIndexZ());
-            bool hasEast = this->loadedChunks.contains (eastKey);
-            Chunk* eastChunk = hasEast ? loadedChunks.at(eastKey).get() : nullptr;
-            bool isEastGenerated = hasEast && eastChunk->getState() == ChunkState::Ready;
-            uint64_t southKey = packChunkIndex(chunk->getIndexX(), chunk->getIndexZ()-1);
-            bool hasSouth = this->loadedChunks.contains (southKey);
-            Chunk* southChunk = hasSouth ? loadedChunks.at(southKey).get() : nullptr;
-            bool isSouthGenerated = hasSouth && southChunk->getState() == ChunkState::Ready;
-            uint64_t westKey  = packChunkIndex(chunk->getIndexX()-1, chunk->getIndexZ());
-            bool hasWest = this->loadedChunks.contains (westKey);
-            Chunk* westChunk = hasWest ? loadedChunks.at(westKey).get() : nullptr;
-            bool isWestGenerated = hasWest && westChunk->getState() == ChunkState::Ready;
+            auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
+            bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
+            auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
+            bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
+            auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
+            bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
+            auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
+            bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
             if (!isNorthGenerated
                 || !isEastGenerated
                 || !isSouthGenerated
@@ -241,8 +215,32 @@ void World::generateMeshesForChunksThatNeedIt ()
                 continue;
             }
 
-            std::cout << "Generating meshes for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
-            chunk->generateMeshes({northChunk, southChunk, eastChunk, westChunk});
+            for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
+                auto &subchunk = chunk->getSubchunks()[i];
+                // Ensure the subchunk exists and needs a mesh
+                if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr) {
+                    continue;
+                }
+
+                subchunk->setState(SubchunkState::MeshQueued);
+                
+                // Generate the mesh for the subchunk
+                std::cout << "Generating meshes for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
+                SubchunkMeshGenerationData meshData;
+                meshData.x = chunk->getIndexX() * CHUNK_SIZE;
+                meshData.y = i * CHUNK_SIZE;
+                meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
+                meshData.center = subchunk->blockIds;
+                meshData.up = i == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[i + 1]->blockIds;
+                meshData.down = i == 0                     ? nullptr : chunk->getSubchunks()[i - 1]->blockIds;
+                meshData.left = westChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.right = eastChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.front = southChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.back = northChunkIt->second->getSubchunks()[i]->blockIds;
+                subchunk->mesh = generateMesh(meshData);
+
+                subchunk->setState(SubchunkState::MeshReadyNotUploaded);
+            }
         }
     }
 }
