@@ -3,6 +3,9 @@
 #include "../buffer_deletion_queue.hpp"
 #include "chunk.hpp"
 #include "../vox_frame_info.hpp"
+#include "../utils/thread_safe_queue.hpp"
+#include "../utils/worker_pool.hpp"
+#include "terrain_generation.hpp"
 
 #include <unordered_map>
 
@@ -47,7 +50,11 @@ private:
     void unloadChunksOutsideRenderDistance(uint32_t currentFrame);
     void loadChunksInRenderDistance();
     void generateTerrainForEmptyChunks(bool shouldGenerateAll = false);
+    void queueTerrainGenJobs();
+    void applyTerrainGenResults();
     void generateMeshesForChunksThatNeedIt();
+    void queueMeshGenJobs();
+    void applyMeshGenResults();
     void uploadMeshesForChunksThatNeedIt(FrameInfo &frameInfo);
     // void spawnMobs();
     // void updateEntitysContainingChunk(Entity entity);
@@ -58,14 +65,18 @@ private:
     // Chunk positions are packed into a 64-bit integer key
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> loadedChunks;
     BufferDeletionQueue& bufferDeletionQueue;
-    // Terrain generator for procedural world generation
+
+    // Terrain generation
     // std::unique_ptr<TerrainGenerator> terrainGenerator;
-    int chunkRenderDistance = 5;
+    int chunkRenderDistance = 10;
     float chunkGenerationDelay = 0.0f;
     float lastChunkGenerationTime = 0.0f;
-
     bool shouldLoadFollowPlayer = true;
     glm::vec3 currentLoadPosition{0.0f, 0.0f, 0.0f};
+    ThreadSafeQueue<TerrainGenerationResultData> terrainGenerationResultQueue;
+
+    // Meshing
+    ThreadSafeQueue<MeshGenerationResult> meshGenerationResultQueue;
 
     // bool shouldShowChunkBoundaries;
 
@@ -75,6 +86,10 @@ private:
     // int mobCapacity;
     // float lastMobSpawnTime;
     // float mobSpawnDelay;
+
+    // Worker pool for offloading world generation tasks
+    // Note: must be destroyed before result queues (defined after result queues)
+    WorkerPool workerPool;
 };
 
 } // namespace vox

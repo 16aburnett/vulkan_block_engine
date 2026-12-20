@@ -4,7 +4,7 @@
 
 namespace vox {
 
-std::shared_ptr<ChunkData> generateSimpleTerrain(uint32_t chunkIndexX, uint32_t chunkIndexZ) {
+std::shared_ptr<ChunkData> generateSimpleTerrain(int32_t chunkIndexX, int32_t chunkIndexZ) {
     auto chunkData = std::make_shared<ChunkData>();
 
     // Generate simple terrain by setting block IDs for each subchunk

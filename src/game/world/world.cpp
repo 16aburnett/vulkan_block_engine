@@ -9,7 +9,11 @@
 
 namespace vox {
 
-World::World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue) : device(device), textureAtlas(textureAtlas), bufferDeletionQueue(bufferDeletionQueue) {
+World::World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
+    : device(device),
+      textureAtlas(textureAtlas),
+      bufferDeletionQueue(bufferDeletionQueue),
+      workerPool(std::thread::hardware_concurrency() - 1) {
     pregenerateChunks();
 }
 
@@ -51,9 +55,11 @@ void World::pregenerateChunks () {
     loadChunksInRenderDistance ();
 
     // Generate terrain for all empty loaded chunks
+    // FIXME: Use worker pool to generate terrain asynchronously and in parallel
     generateTerrainForEmptyChunks (true);
 
     // Update the meshes of any chunk that changed
+    // FIXME: Use worker pool to generate meshes asynchronously and in parallel
     generateMeshesForChunksThatNeedIt ();
 
     // FIXME: We need frameinfo but that doesnt exist at this point
@@ -94,7 +100,11 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
             continue;
         }
         // This chunk is not within the bounds, so lets remove it
-        std::cout << "Unloading chunk '" << chunkIndexX << ", " << chunkIndexZ << "'" << std::endl;
+        
+        if constexpr (debugEnabled) {
+            std::cout << "Unloading chunk '" << chunkIndexX << ", " << chunkIndexZ << "'" << std::endl;
+        }
+
         chunk->disposeMeshes(currentFrame);
         it = loadedChunks.erase (it);
         // store chunk's entities so they can be reloaded
@@ -136,8 +146,12 @@ void World::loadChunksInRenderDistance () {
             // Ensure chunk wasnt already loaded
             if (loadedChunks.contains(key))
                 continue;
+
+            if constexpr (debugEnabled) {
+                std::cout << "Loading new chunk '" << x << ", " << z << "'" << std::endl;
+            }
+
             // chunk was not previously loaded, need to create a new chunk
-            std::cout << "Loading new chunk '" << x << ", " << z << "'" << std::endl;
             loadedChunks.try_emplace(key, std::make_unique<Chunk>(device, *this, x, z, textureAtlas, bufferDeletionQueue));
         }
     }
@@ -153,7 +167,9 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
 
         chunk->setState(ChunkState::TerrainQueued);
 
-        std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+        if constexpr (debugEnabled) {
+            std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+        }
 
         auto chunkData = generateSimpleTerrain(chunk->getIndexX(), chunk->getIndexZ());
         for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
@@ -166,6 +182,60 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
     }
 }
 
+void World::queueTerrainGenJobs()
+{
+    for (auto& [key, chunk] : loadedChunks)
+    {
+        // Ensure chunk needs terrain generation
+        if (chunk->getState() != ChunkState::Empty)
+            continue;
+
+        if constexpr (debugEnabled) {
+            std::cout << "Queuing terrain gen job for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
+        }
+
+        const int32_t chunkIndexX = chunk->getIndexX();
+        const int32_t chunkIndexZ = chunk->getIndexZ();
+        workerPool.enqueue([this, chunkIndexX, chunkIndexZ]() {
+            auto chunkData = generateSimpleTerrain(chunkIndexX, chunkIndexZ);
+            terrainGenerationResultQueue.push({chunkIndexX, chunkIndexZ, std::move(chunkData)});
+        });
+
+        chunk->setState(ChunkState::TerrainQueued);
+    }
+}
+
+void World::applyTerrainGenResults()
+{
+    // Grab all finished terrain generation jobs
+    auto terrainJobResults = terrainGenerationResultQueue.drain();
+    // Populate the actual chunks with the generated terrain data
+    while (!terrainJobResults.empty()) {
+        auto result = std::move(terrainJobResults.front());
+        terrainJobResults.pop();
+
+        uint64_t key = packChunkIndex(result.chunkIndexX, result.chunkIndexZ);
+        auto chunkIt = loadedChunks.find(key);
+        // Ensure the chunk exists before attempting to populate it with terrain data
+        // This may happen if the chunk was unloaded before the terrainGen job finished
+        if (chunkIt == loadedChunks.end())
+            continue;
+
+        if constexpr (debugEnabled) {
+            std::cout << "Processing terrain generation result for chunk '" << result.chunkIndexX << ", " << result.chunkIndexZ << "'" << std::endl;
+        }
+
+        auto& chunk = chunkIt->second;
+        for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
+            if (chunk->subchunks[subchunkIndex]) {
+                chunk->subchunks[subchunkIndex]->blockIds = std::move(result.chunkData->subchunkDatas[subchunkIndex]);
+            }
+        }
+        chunk->setState(ChunkState::Ready);
+    }
+}
+
+// FIXME: Remove this in favor of the worker pool mesh generation
 void World::generateMeshesForChunksThatNeedIt ()
 {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
@@ -211,7 +281,9 @@ void World::generateMeshesForChunksThatNeedIt ()
                 || !isEastGenerated
                 || !isSouthGenerated
                 || !isWestGenerated) {
-                std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
+                if constexpr (debugEnabled) {
+                    std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
+                }
                 continue;
             }
 
@@ -223,9 +295,12 @@ void World::generateMeshesForChunksThatNeedIt ()
                 }
 
                 subchunk->setState(SubchunkState::MeshQueued);
-                
+
+                if constexpr (debugEnabled) {
+                    std::cout << "Generating meshes for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
+                }
+
                 // Generate the mesh for the subchunk
-                std::cout << "Generating meshes for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
                 SubchunkMeshGenerationData meshData;
                 meshData.x = chunk->getIndexX() * CHUNK_SIZE;
                 meshData.y = i * CHUNK_SIZE;
@@ -242,6 +317,128 @@ void World::generateMeshesForChunksThatNeedIt ()
                 subchunk->setState(SubchunkState::MeshReadyNotUploaded);
             }
         }
+    }
+}
+
+void World::queueMeshGenJobs()
+{
+    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
+        currentLoadPosition.x,
+        currentLoadPosition.y,
+        currentLoadPosition.z
+    );
+    // This ignores the chunks that are loaded, but outside the render distance
+    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
+    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
+    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
+    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
+    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
+        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
+            uint64_t key = packChunkIndex(x, z);
+            auto chunkIt = loadedChunks.find (key);
+
+            // Ensure chunk exists
+            if (chunkIt == loadedChunks.end())
+                continue;
+            auto& chunk = chunkIt->second;
+
+            // Ensure the chunk is ready for mesh generation
+            if (chunk->getState() != ChunkState::Ready)
+                continue;
+
+            // Ensure chunk needs a new mesh
+            if (!chunk->hasSubchunksThatNeedMeshGeneration())
+                continue;
+
+            // Ensure that neighboring meshes have their terrain generated
+            // This is needed so that we can eliminate unneeded faces at chunk boundaries
+            // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
+            auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
+            bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
+            auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
+            bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
+            auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
+            bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
+            auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
+            bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
+            if (!isNorthGenerated
+                || !isEastGenerated
+                || !isSouthGenerated
+                || !isWestGenerated) {
+                if constexpr (debugEnabled) {
+                    std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
+                }
+                continue;
+            }
+
+            for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
+                auto &subchunk = chunk->getSubchunks()[i];
+                // Ensure the subchunk exists and needs a mesh
+                if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr) {
+                    continue;
+                }
+
+                if constexpr (debugEnabled) {
+                    std::cout << "Queuing mesh gen job for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
+                }
+
+                // Queue the mesh generation job for the subchunk
+                SubchunkMeshGenerationData meshData;
+                meshData.x = chunk->getIndexX() * CHUNK_SIZE;
+                meshData.y = i * CHUNK_SIZE;
+                meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
+                meshData.center = subchunk->blockIds;
+                meshData.up = i == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[i + 1]->blockIds;
+                meshData.down = i == 0                     ? nullptr : chunk->getSubchunks()[i - 1]->blockIds;
+                meshData.left = westChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.right = eastChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.front = southChunkIt->second->getSubchunks()[i]->blockIds;
+                meshData.back = northChunkIt->second->getSubchunks()[i]->blockIds;
+                workerPool.enqueue([this, meshData = std::move(meshData), chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ(), i]() {
+                    auto subchunkMesh = generateMesh(meshData);
+                    meshGenerationResultQueue.push({chunkIndexX, i, chunkIndexZ, std::move(subchunkMesh)});
+                });
+
+                subchunk->setState(SubchunkState::MeshQueued);
+            }
+        }
+    }
+}
+
+
+void World::applyMeshGenResults()
+{
+    // Grab all finished mesh generation jobs
+    auto meshJobResults = meshGenerationResultQueue.drain();
+    // Populate the actual chunks with the generated mesh data
+    while (!meshJobResults.empty()) {
+        auto result = std::move(meshJobResults.front());
+        meshJobResults.pop();
+
+        uint64_t key = packChunkIndex(result.chunkIndexX, result.chunkIndexZ);
+        auto chunkIt = loadedChunks.find(key);
+        // Ensure the chunk exists before attempting to populate it with mesh data
+        // This may happen if the chunk was unloaded before the job finished
+        if (chunkIt == loadedChunks.end())
+            continue;
+
+        // Ensure the subchunk still exists
+        auto& subchunk = chunkIt->second->subchunks[result.subchunkIndex];
+        if (!subchunk)
+            continue;
+
+        // Ensure subchunk was previously queued (for if a chunk was unloaded and reloaded, or during block updates)
+        if (subchunk->getState() != SubchunkState::MeshQueued)
+            continue;
+
+        if constexpr (debugEnabled) {
+            std::cout << "Processing mesh generation result for subchunk '" << result.chunkIndexX << ", " << result.subchunkIndex << ", " << result.chunkIndexZ << "'" << std::endl;
+        }
+
+        auto& chunk = chunkIt->second;
+        subchunk->mesh = std::move(result.mesh);
+
+        subchunk->setState(SubchunkState::MeshReadyNotUploaded);
     }
 }
 
@@ -294,15 +491,25 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     loadChunksInRenderDistance ();
     auto loadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
-    // Generate terrain for empty loaded chunks
+    // Generate terrain for chunks that need it (queue as terrain generation jobs)
     auto terrainStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
-    generateTerrainForEmptyChunks ();
+    queueTerrainGenJobs ();
     auto terrainEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
-    // Update the meshes of any chunk that changed
+    // Process terrain generation results
+    auto terrainResultStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    applyTerrainGenResults();
+    auto terrainResultEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+
+    // Update the meshes of any chunk (queue as a mesh generation job)
     auto meshStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
-    generateMeshesForChunksThatNeedIt ();
+    queueMeshGenJobs ();
     auto meshEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+
+    // Process mesh generation results
+    auto meshResultStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    applyMeshGenResults();
+    auto meshResultEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // Upload the mesh data to the GPU for any chunk that has a new mesh
     auto uploadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
@@ -326,11 +533,13 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     if (updateEndTimeMs - updateStartTimeMs > reportThresholdMs)
         std::cout << "World update took " << (updateEndTimeMs - updateStartTimeMs) << " ms"
             << " (Unload: " << (unloadEndTimeMs - unloadStartTimeMs) << " ms, Load: "
-            << (loadEndTimeMs - loadStartTimeMs) << " ms, Terrain: "
-            << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Mesh: "
-            << (meshEndTimeMs - meshStartTimeMs) << " ms, Upload: "
-            << (uploadEndTimeMs - uploadStartTimeMs) << " ms, Uploads: "
-            << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << ")" << std::endl;
+            << (loadEndTimeMs - loadStartTimeMs) << " ms, Queue Terrain: "
+            << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Apply Terrain: "
+            << (terrainResultEndTimeMs - terrainResultStartTimeMs) << " ms, Mesh: "
+            << (meshEndTimeMs - meshStartTimeMs) << " ms, Mesh Result: "
+            << (meshResultEndTimeMs - meshResultStartTimeMs) << " ms, Upload: "
+            << (uploadEndTimeMs - uploadStartTimeMs) << " ms, (Uploads: "
+            << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << "))" << std::endl;
 }
 
 } // namespace vox

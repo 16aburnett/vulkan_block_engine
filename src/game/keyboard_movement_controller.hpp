@@ -18,6 +18,7 @@ public:
         int lookUp       = GLFW_KEY_UP;
         int lookDown     = GLFW_KEY_DOWN;
         int sprint       = GLFW_KEY_LEFT_SHIFT;
+        int superSprint  = GLFW_KEY_LEFT_CONTROL;
     };
 
     void moveInPlaneXZ(GLFWwindow* window, float deltaTime, VoxGameObject& gameObject);
@@ -25,6 +26,7 @@ public:
     KeyMappings keys{};
     float moveSpeed{3.0f};
     float sprintSpeed{24.0f};
+    float superSprintSpeed{100.0f};
     float lookSpeed{1.5f};
 
 };

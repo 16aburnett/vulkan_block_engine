@@ -11,6 +11,8 @@ constexpr int SUBCHUNKS_PER_CHUNK = 16;
 constexpr int CHUNK_SIZE = SUBCHUNK_SIZE;
 constexpr int CHUNK_HEIGHT = SUBCHUNKS_PER_CHUNK * SUBCHUNK_SIZE;
 
+inline constexpr bool debugEnabled = false;
+
 /**
  * Converts the given world coordinates to the cooresponding block index
  * Example: position(17.5, 32.453, 20.3444) is block(17, 32, 20)

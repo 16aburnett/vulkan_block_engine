@@ -22,7 +22,9 @@ void Subchunk::uploadMesh(FrameInfo &frameInfo) {
     if (mesh.vertices.empty())
         return;
 
-    std::cout << "Uploading subchunk mesh '" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << "' (" << mesh.vertices.size() << " vertices, " << mesh.indices.size() << " indices)" << std::endl;
+    if constexpr (debugEnabled) {
+        std::cout << "Uploading subchunk mesh '" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << "' (" << mesh.vertices.size() << " vertices, " << mesh.indices.size() << " indices)" << std::endl;
+    }
 
     // Migrate the generated vertices and indices to GPU buffers
     createVertexBuffer(frameInfo, mesh.vertices);
