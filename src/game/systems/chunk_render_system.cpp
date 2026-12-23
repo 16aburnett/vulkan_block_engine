@@ -1,7 +1,5 @@
 #include "chunk_render_system.hpp"
 
-#include "../utils/scoped_timer.hpp"
-
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>

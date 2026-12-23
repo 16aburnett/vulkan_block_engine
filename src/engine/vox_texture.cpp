@@ -33,26 +33,31 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     imageInfo.extent.width = width;
     imageInfo.extent.height = height;
     imageInfo.extent.depth = 1;
-    imageInfo.mipLevels = 1;
+    // Miplevels creates scaled down versions of the texture to apply at further away distances
+    // We want this to reduce aliasing and improve visual quality from a distance
+    uint32_t mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) + 1;
+    imageInfo.mipLevels = mipLevels;
     imageInfo.arrayLayers = layerCount;
     imageInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    // Using SRC_BIT so mipmaps can be generated (level i can read i-1)
+    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkMemoryPropertyFlags memoryProperties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     device.createImageWithInfo(imageInfo, memoryProperties, image, imageMemory);
 
     // Transition the image layout to be ready to receive the pixel data
-    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layerCount);
+    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layerCount, mipLevels);
 
     // Migrate the pixels to the device
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.copyBufferToImage(stagingBuffer.getBuffer(), image, width, height, layerCount);
 
-    // Transition the image from the transfer layout to optimal layout for shader access
-    device.transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layerCount);
+    // Generate mipmaps for the texture
+    // This should automatically set all mip levels to the correct layout for shader access
+    device.generateMipmaps(image, VK_FORMAT_R8G8B8A8_SRGB, width, height, mipLevels, layerCount);
 
     // Create the image view for the texture
     VkImageViewCreateInfo viewInfo{};
@@ -62,7 +67,7 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
     viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     viewInfo.subresourceRange.baseMipLevel = 0;
-    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.levelCount = imageInfo.mipLevels;
     viewInfo.subresourceRange.baseArrayLayer = 0;
     viewInfo.subresourceRange.layerCount = layerCount;
 
@@ -76,7 +81,8 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     samplerInfo.pNext = nullptr;
     // Use nearest filtering since we intend to have a pixelated look for the texture
     samplerInfo.magFilter = VK_FILTER_NEAREST;
-    samplerInfo.minFilter = VK_FILTER_NEAREST;
+    // Use linear filtering for minification to smooth out the texture when it is scaled down
+    samplerInfo.minFilter = VK_FILTER_LINEAR;
     samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -89,7 +95,7 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
     samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     samplerInfo.mipLodBias = 0.0f;
     samplerInfo.minLod = 0.0f;
-    samplerInfo.maxLod = 0.0f;
+    samplerInfo.maxLod = static_cast<float>(imageInfo.mipLevels);
 
     if (vkCreateSampler(device.device(), &samplerInfo, nullptr, &sampler) != VK_SUCCESS) {
         throw std::runtime_error("Failed to create texture sampler!");

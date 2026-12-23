@@ -16,6 +16,7 @@ struct TerrainGenerationResultData {
     std::shared_ptr<ChunkData> chunkData;
 };
 
+std::shared_ptr<ChunkData> generateFlatTerrain(int32_t chunkIndexX, int32_t chunkIndexZ);
 std::shared_ptr<ChunkData> generateSimpleTerrain(int32_t chunkIndexX, int32_t chunkIndexZ);
 
 } // namespace vox
