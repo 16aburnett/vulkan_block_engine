@@ -1,5 +1,7 @@
 #include "chunk_render_system.hpp"
 
+#include "../utils/scoped_timer.hpp"
+
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
@@ -144,28 +146,28 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world) {
         nullptr
     );
 
-    for (const auto& [key, chunk] : world.getLoadedChunks()) {
-        for (const auto& subchunk : chunk->getSubchunks()) {
-            // Skip empty subchunks
-            if (!subchunk) continue;
-            // Skip subchunks that have no geometry (vertex count is 0)
-            if (subchunk->getVertexCount() == 0) continue;
-            SimplePushConstantData push{};
-            push.modelMatrix = subchunk->transform.mat4();
-            // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
-            push.normalMatrix = subchunk->transform.normalMatrix();
+    for (auto subchunk : world.getSubchunksToDraw()) {
+        // Skip empty subchunks
+        if (!subchunk) continue;
+        // Skip subchunks that have no geometry (vertex count is 0)
+        // This should not happen
+        if (subchunk->getVertexCount() == 0) continue;
+        // FIXME: Push subchunk position as constant
+        SimplePushConstantData push{};
+        // push.modelMatrix = subchunk->transform.mat4();
+        // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
+        // push.normalMatrix = subchunk->transform.normalMatrix();
 
-            vkCmdPushConstants(
-                frameInfo.commandBuffer,
-                pipelineLayout,
-                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                0,
-                sizeof(SimplePushConstantData),
-                &push
-            );
-            subchunk->bind(frameInfo.commandBuffer);
-            subchunk->draw(frameInfo.commandBuffer);
-        }
+        vkCmdPushConstants(
+            frameInfo.commandBuffer,
+            pipelineLayout,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+            0,
+            sizeof(SimplePushConstantData),
+            &push
+        );
+        subchunk->bind(frameInfo.commandBuffer);
+        subchunk->draw(frameInfo.commandBuffer);
     }
 }
 

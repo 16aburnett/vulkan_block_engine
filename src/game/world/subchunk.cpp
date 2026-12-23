@@ -40,6 +40,9 @@ void Subchunk::uploadMesh(FrameInfo &frameInfo) {
 
     // Even though the upload is async, we consider the subchunk ready immediately after issuing the upload commands.
     state = SubchunkState::Ready;
+
+    // Add to draw list so the world knows to start drawing this subchunk in this frame
+    world.addToDrawList(this);
 }
 
 void Subchunk::disposeMesh(uint32_t currentFrame) {

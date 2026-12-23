@@ -106,6 +106,11 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
             std::cout << "Unloading chunk '" << chunkIndexX << ", " << chunkIndexZ << "'" << std::endl;
         }
 
+        // Ensure the subchunks are removed from the draw list
+        for (auto& subchunk : chunk->getSubchunks()) {
+            if (subchunk != nullptr) 
+                removeFromDrawList(subchunk.get());
+        }
         chunk->disposeMeshes(currentFrame);
         it = loadedChunks.erase (it);
         // store chunk's entities so they can be reloaded
@@ -552,6 +557,26 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
             << (meshResultEndTimeMs - meshResultStartTimeMs) << " ms, Upload: "
             << (uploadEndTimeMs - uploadStartTimeMs) << " ms, (Uploads: "
             << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << "))" << std::endl;
+}
+
+void World::addToDrawList(Subchunk* subchunk) {
+    size_t index = subchunksToDraw.size();
+    subchunksToDraw.push_back(subchunk);
+    subchunk->drawListIndex = index;
+}
+
+void World::removeFromDrawList(Subchunk* subchunk) {
+    size_t index = subchunk->drawListIndex;
+    // Ensure the subchunk is actually in the draw list before attempting to remove it
+    if (index == INVALID || index >= subchunksToDraw.size())
+        return;
+
+    // Swap with the last element in the draw list to maintain a contiguous array
+    // This avoids a O(n) shift operation
+    subchunksToDraw[index] = subchunksToDraw.back();
+    subchunksToDraw[index]->drawListIndex = index;
+    subchunksToDraw.pop_back();
+    subchunk->drawListIndex = INVALID;
 }
 
 } // namespace vox

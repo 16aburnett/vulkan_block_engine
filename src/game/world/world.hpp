@@ -24,6 +24,8 @@ public:
     World& operator=(const World&) = delete;
 
     void update(FrameInfo &frameInfo, glm::vec3 playerPosition);
+    void addToDrawList(Subchunk* subchunk);
+    void removeFromDrawList(Subchunk* subchunk);
 
     // Getters and setters
     // Gets the block ID at the specified world coordinates
@@ -39,6 +41,7 @@ public:
     // @param blockId The BlockId to set at the specified coordinates
     void setBlockId(int x, int y, int z, BlockId blockId);
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>>& getLoadedChunks() { return loadedChunks; }
+    std::vector<Subchunk*>& getSubchunksToDraw() { return subchunksToDraw; }
 
 private:
     /**
@@ -64,6 +67,9 @@ private:
     // Maps chunk positions to their corresponding chunks
     // Chunk positions are packed into a 64-bit integer key
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> loadedChunks;
+    // Subchunks that need to be drawn in the current frame
+    // This is faster to iterate through than the unordered_map which contains empty subchunks
+    std::vector<Subchunk*> subchunksToDraw;
     BufferDeletionQueue& bufferDeletionQueue;
 
     // Terrain generation
