@@ -127,7 +127,7 @@ void FirstApp::run() {
             // Clean up buffers that were deleted in the previous instance of this frame index
             Timer bufferDeletionTimer;
             bufferDeletionTimer.start();
-            bufferDeletionQueue->flush(frameIndex);
+            bufferDeletionQueue->flushTimeConstrained(frameIndex, profiler);
             bufferDeletionTimer.stop();
             profiler.record(ProfileStage::BufferDeletion, bufferDeletionTimer.getMilliseconds());
 

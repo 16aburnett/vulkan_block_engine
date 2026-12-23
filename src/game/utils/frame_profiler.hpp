@@ -37,6 +37,7 @@ namespace vox {
 enum ProfileStage {
     Acquire,
     BufferDeletion,
+    BufferDeletionPerElem,
     WorldUpdate,
     WorldMeshQueue,
     WorldMeshUpload,
@@ -54,6 +55,7 @@ constexpr std::string_view to_string(ProfileStage s) noexcept {
     switch (s) {
         case ProfileStage::Acquire:         return "Acquire";
         case ProfileStage::BufferDeletion:  return "Buffer Deletion";
+        case ProfileStage::BufferDeletionPerElem: return "  per element";
         case ProfileStage::WorldUpdate:     return "World::update";
         case ProfileStage::WorldMeshQueue:  return "  Mesh Queue";
         case ProfileStage::WorldMeshUpload: return "  Mesh Upload";
