@@ -2,6 +2,7 @@
 
 #include "../engine/vox_camera.hpp"
 #include "vox_game_object.hpp"
+#include "utils/frame_profiler.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -41,6 +42,7 @@ struct FrameInfo {
     // Keeps track of how many buffer uploads are left for this frame
     // We only want to do a few buffer uploads to avoid stalling the frame for too long
     uint8_t bufferUploadsLeftForFrame{MAX_BUFFER_UPLOADS_PER_FRAME};
+    FrameProfiler& frameProfiler;
 };
 
 } // namespace vox

@@ -3,6 +3,7 @@
 #include "vox_window.hpp"
 #include "vox_device.hpp"
 #include "vox_swap_chain.hpp"
+#include "../game/utils/frame_profiler.hpp"
 
 #include <memory>
 #include <vector>
@@ -12,7 +13,7 @@ namespace vox {
 
 class VoxRenderer {
 public:
-    VoxRenderer(VoxWindow& window, VoxDevice& device);
+    VoxRenderer(VoxWindow& window, VoxDevice& device, FrameProfiler& profiler);
     ~VoxRenderer();
 
     VoxRenderer(const VoxRenderer &) = delete;
@@ -49,6 +50,11 @@ private:
     uint32_t currentImageIndex;
     int currentFrameIndex{0};
     bool isFrameStarted{false};
+
+    VkQueryPool queryPool{VK_NULL_HANDLE};
+    float timestampPeriod{0.0f};
+    std::array<bool, VoxSwapChain::MAX_FRAMES_IN_FLIGHT> hasSubmittedFrame{};
+    FrameProfiler& profiler;
 };
 
 } // namespace vox

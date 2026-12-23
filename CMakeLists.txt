@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(cpp_minecraft LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -23,7 +23,8 @@ target_include_directories(stb_image SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/exter
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.cpp)
 add_executable(first_app ${SOURCES})
-target_link_libraries(first_app PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image)
+# stdc++exp - for newer features like std::print (this may only be necessary for MINGW)
+target_link_libraries(first_app PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image stdc++exp)
 
 # ---- Shader compilation (GLSL -> SPIR-V) ----
 # find_package(Vulkan) locates glslc for us; Vulkan_GLSLC_EXECUTABLE is set

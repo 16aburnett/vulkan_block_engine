@@ -5,13 +5,29 @@
 
 namespace vox {
 
-VoxRenderer::VoxRenderer(VoxWindow& window, VoxDevice& device) : window{window}, device{device} {
+VoxRenderer::VoxRenderer(VoxWindow& window, VoxDevice& device, FrameProfiler& profiler) : window{window}, device{device}, profiler{profiler} {
     recreateSwapChain();
     createCommandBuffers();
+
+    // Set up query pool (for querying GPU timestamps)
+    timestampPeriod = device.getTimestampPeriod();
+    VkQueryPoolCreateInfo queryPoolInfo{};
+    queryPoolInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    queryPoolInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    queryPoolInfo.queryCount = 2 * VoxSwapChain::MAX_FRAMES_IN_FLIGHT;
+
+    if (vkCreateQueryPool(device.device(), &queryPoolInfo, nullptr, &queryPool) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create query pool!");
+    }
 }
 
 VoxRenderer::~VoxRenderer() {
     freeCommandBuffers();
+
+    // Destroy query pool if it was created
+    if (queryPool != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(device.device(), queryPool, nullptr);
+    }
 }
 
 void VoxRenderer::recreateSwapChain() {
@@ -89,12 +105,34 @@ VkCommandBuffer VoxRenderer::beginFrame () {
         throw std::runtime_error("Failed to begin recording command buffer!");
     }
 
+    // Read GPU time from the last instance of this frame index
+    uint32_t queryBase = currentFrameIndex * 2;
+    if (hasSubmittedFrame[currentFrameIndex]) {
+        uint64_t timestamps[2]{};
+        VkResult result = vkGetQueryPoolResults(device.device(), queryPool, queryBase, 2, sizeof(timestamps), timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+        if (result == VK_SUCCESS) {
+            double gpuTimeMs = static_cast<double>(timestamps[1] - timestamps[0]) * timestampPeriod / 1e6;
+            profiler.record(ProfileStage::GPUFrame, gpuTimeMs);
+        }
+    }
+
+    // Reset the query timestamps for this new frame
+    vkCmdResetQueryPool(commandBuffer, queryPool, queryBase, 2);
+    // Write the start timestamp for this frame
+    vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queryPool, queryBase);
+
     return commandBuffer;
 }
 
 void VoxRenderer::endFrame() {
     assert(isFrameStarted && "Frame not started! Can't call VoxRenderer::endFrame");
     auto commandBuffer = getCurrentCommandBuffer();
+    
+    // Write the end timestamp for this frame
+    uint32_t queryBase = currentFrameIndex * 2;
+    vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queryPool, queryBase + 1);
+    hasSubmittedFrame[currentFrameIndex] = true;
+    
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
         throw std::runtime_error("Failed to record command buffer!");
     }

@@ -32,7 +32,8 @@ private:
 
     VoxWindow window{WIDTH, HEIGHT, "Vox Window"};
     VoxDevice device{window};
-    VoxRenderer renderer{window, device};
+    FrameProfiler profiler;
+    VoxRenderer renderer{window, device, profiler};
     // note: order of declarations matter, globalPool should be declared after device
     std::unique_ptr<VoxDescriptorPool> globalPool{};
     VoxGameObject::Map gameObjects;

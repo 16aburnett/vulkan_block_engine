@@ -3,6 +3,7 @@
 #include "chunk.hpp"
 #include "mesh_generation.hpp"
 #include "terrain_generation.hpp"
+#include "../utils/timer.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -480,7 +481,8 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     if (shouldLoadFollowPlayer)
         currentLoadPosition = playerPosition;
 
-    auto updateStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer updateTimer;
+    updateTimer.start();
     // Unload chunks that are outside the render distance
     auto unloadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     unloadChunksOutsideRenderDistance (frameInfo.frameIndex);
@@ -503,8 +505,12 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
 
     // Update the meshes of any chunk (queue as a mesh generation job)
     auto meshStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer meshTimer;
+    meshTimer.start();
     queueMeshGenJobs ();
+    meshTimer.stop();
     auto meshEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    frameInfo.frameProfiler.record(ProfileStage::WorldMeshQueue, meshTimer.getMilliseconds());
 
     // Process mesh generation results
     auto meshResultStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
@@ -512,9 +518,13 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     auto meshResultEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
 
     // Upload the mesh data to the GPU for any chunk that has a new mesh
+    Timer uploadTimer;
+    uploadTimer.start();
     auto uploadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     uploadMeshesForChunksThatNeedIt (frameInfo);
+    uploadTimer.stop();
     auto uploadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    frameInfo.frameProfiler.record(ProfileStage::WorldMeshUpload, uploadTimer.getMilliseconds());
 
     // this.spawnMobs ();
     
@@ -528,10 +538,12 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     //     updateEntitysContainingChunk (entity);
     // }
 
-    auto updateEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    updateTimer.stop();
+    auto updateTimeMs = updateTimer.getMilliseconds();
+    frameInfo.frameProfiler.record(ProfileStage::WorldUpdate,updateTimeMs);
     const int reportThresholdMs = 5;
-    if (updateEndTimeMs - updateStartTimeMs > reportThresholdMs)
-        std::cout << "World update took " << (updateEndTimeMs - updateStartTimeMs) << " ms"
+    if (updateTimeMs > reportThresholdMs)
+        std::cout << "World update took " << updateTimeMs << " ms"
             << " (Unload: " << (unloadEndTimeMs - unloadStartTimeMs) << " ms, Load: "
             << (loadEndTimeMs - loadStartTimeMs) << " ms, Queue Terrain: "
             << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Apply Terrain: "

@@ -7,6 +7,8 @@
 #include "keyboard_movement_controller.hpp"
 #include "../engine/vox_buffer.hpp"
 #include "../engine/vox_texture.hpp"
+#include "utils/frame_profiler.hpp"
+#include "utils/timer.hpp"
 
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
@@ -93,15 +95,19 @@ void FirstApp::run() {
 
     auto currentTime = std::chrono::high_resolution_clock::now();
 
+    // Main render/update/draw loop
     while (!window.shouldClose()) {
+        Timer frameTimer;
+        frameTimer.start();
+
         glfwPollEvents();
 
         auto newTime = std::chrono::high_resolution_clock::now();
-        float frameTime = std::chrono::duration<float, std::chrono::seconds::period>(newTime - currentTime).count();
+        float deltaTime = std::chrono::duration<float, std::chrono::seconds::period>(newTime - currentTime).count();
         currentTime = newTime;
-        frameTime = glm::min(frameTime, MAX_FRAME_TIME); // Cap frame time to avoid large jumps
+        deltaTime = glm::min(deltaTime, MAX_FRAME_TIME); // Cap frame time to avoid large jumps
 
-        cameraController.moveInPlaneXZ(window.getGLFWwindow(), frameTime, viewerObject);
+        cameraController.moveInPlaneXZ(window.getGLFWwindow(), deltaTime, viewerObject);
         camera.setViewYXZ(viewerObject.transform.translation, viewerObject.transform.rotation);
 
         // Update the camera's projection based on the current aspect ratio.
@@ -109,21 +115,32 @@ void FirstApp::run() {
         float aspectRatio = renderer.getAspectRatio();
         camera.setPerspectiveProjection(glm::radians(50.f), aspectRatio, 0.1f, 1000.f);
 
-        if (auto commandBuffer = renderer.beginFrame()) {
+        Timer acquireTimer;
+        acquireTimer.start();
+        auto commandBuffer = renderer.beginFrame();
+        acquireTimer.stop();
+        profiler.record(ProfileStage::Acquire, acquireTimer.getMilliseconds());
+
+        if (commandBuffer) {
             int frameIndex = renderer.getFrameIndex();
 
             // Clean up buffers that were deleted in the previous instance of this frame index
+            Timer bufferDeletionTimer;
+            bufferDeletionTimer.start();
             bufferDeletionQueue->flush(frameIndex);
+            bufferDeletionTimer.stop();
+            profiler.record(ProfileStage::BufferDeletion, bufferDeletionTimer.getMilliseconds());
 
             FrameInfo frameInfo{
                 frameIndex,
-                frameTime,
+                deltaTime,
                 commandBuffer,
                 camera,
                 globalDescriptorSets[frameIndex],
                 textureDescriptorSets,
                 gameObjects,
-                MAX_BUFFER_UPLOADS_PER_FRAME // Set the number of buffer uploads allowed for this frame
+                MAX_BUFFER_UPLOADS_PER_FRAME, // Set the number of buffer uploads allowed for this frame
+                profiler
             };
 
             // update
@@ -136,10 +153,12 @@ void FirstApp::run() {
             uboBuffers[frameIndex]->flushIndex(0);
             world->update(frameInfo, viewerObject.transform.translation);
 
-            // Wait for any previous GPU uploads to complete before rendering
+            // Tell the GPU to wait for any previous transfers to vertex buffers to complete before rendering
             device.recordTransferToVertexBufferBarrier(frameInfo.commandBuffer);
 
-            // render
+            // render (record render commands)
+            Timer renderRecordTimer;
+            renderRecordTimer.start();
             renderer.beginSwapChainRenderPass(commandBuffer);
             simpleRenderSystem.renderGameObjects(frameInfo);
             texturedRenderSystem.renderGameObjects(frameInfo);
@@ -147,8 +166,19 @@ void FirstApp::run() {
             // point light is transparent so render it after the opaque objects
             pointLightSystem.render(frameInfo);
             renderer.endSwapChainRenderPass(commandBuffer);
+            renderRecordTimer.stop();
+            profiler.record(ProfileStage::Record, renderRecordTimer.getMilliseconds());
+
+            // End frame and submit commands to the GPU
+            Timer renderEndFrameTimer;
+            renderEndFrameTimer.start();
             renderer.endFrame();
+            renderEndFrameTimer.stop();
+            profiler.record(ProfileStage::EndFramePresent, renderEndFrameTimer.getMilliseconds());
         }
+        frameTimer.stop();
+        profiler.recordFrameTime(frameTimer.getMilliseconds());
+        profiler.update();
     }
 
     // Wait for the device to finish all operations before exiting to ensure proper cleanup.
