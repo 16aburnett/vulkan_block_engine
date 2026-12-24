@@ -4,6 +4,7 @@
 #include "systems/simple_render_system.hpp"
 #include "systems/textured_render_system.hpp"
 #include "systems/chunk_render_system.hpp"
+#include "systems/debug_render_system.hpp"
 #include "keyboard_movement_controller.hpp"
 #include "../engine/vox_buffer.hpp"
 #include "../engine/vox_texture.hpp"
@@ -84,6 +85,7 @@ void FirstApp::run() {
     PointLightSystem pointLightSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout()};
     TexturedRenderSystem texturedRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
     ChunkRenderSystem chunkRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
+    DebugRenderSystem debugRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout()};
     
     // Setup camera and viewer object
     VoxCamera camera{};
@@ -107,7 +109,7 @@ void FirstApp::run() {
         currentTime = newTime;
         deltaTime = glm::min(deltaTime, MAX_FRAME_TIME); // Cap frame time to avoid large jumps
 
-        cameraController.moveInPlaneXZ(window.getGLFWwindow(), deltaTime, viewerObject);
+        cameraController.moveInPlaneXZ(window.getGLFWwindow(), deltaTime, viewerObject, &camera, debugState);
         camera.setViewYXZ(viewerObject.transform.translation, viewerObject.transform.rotation);
 
         // Update the camera's projection based on the current aspect ratio.
@@ -140,7 +142,8 @@ void FirstApp::run() {
                 textureDescriptorSets,
                 gameObjects,
                 MAX_BUFFER_UPLOADS_PER_FRAME, // Set the number of buffer uploads allowed for this frame
-                profiler
+                profiler,
+                debugState,
             };
 
             // update
@@ -162,7 +165,8 @@ void FirstApp::run() {
             renderer.beginSwapChainRenderPass(commandBuffer);
             simpleRenderSystem.renderGameObjects(frameInfo);
             texturedRenderSystem.renderGameObjects(frameInfo);
-            chunkRenderSystem.renderWorld(frameInfo, *world);
+            chunkRenderSystem.renderWorld(frameInfo, *world, debugRenderSystem);
+            debugRenderSystem.render(frameInfo);
             // point light is transparent so render it after the opaque objects
             pointLightSystem.render(frameInfo);
             renderer.endSwapChainRenderPass(commandBuffer);

@@ -2,7 +2,7 @@
 
 #include "../../engine/vox_pipeline.hpp"
 #include "../../engine/vox_device.hpp"
-#include "../vox_frame_info.hpp"
+#include "../frame_info.hpp"
 
 #include <memory>
 

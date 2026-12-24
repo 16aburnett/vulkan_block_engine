@@ -6,6 +6,17 @@
 
 namespace vox {
 
+// Represents a view frustum for frustum culling purposes.
+struct Frustum {
+    // The six planes of the frustum in world space
+    glm::vec4 left;
+    glm::vec4 right;
+    glm::vec4 bottom;
+    glm::vec4 top;
+    glm::vec4 near;
+    glm::vec4 far;
+};
+
 /**
  * @brief A simple camera class for handling view and projection matrices.
  * @note This camera class uses a right-handed coordinate system with Y-up convention.
@@ -24,6 +35,9 @@ public:
     void setViewTarget(glm::vec3 position, glm::vec3 target, glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f));
     // Set the camera's position and orientation using YXZ Euler angles.
     void setViewYXZ(glm::vec3 position, glm::vec3 rotation);
+
+    // Get the camera's view frustum using the Gribb-Hartmann method for extracting frustum planes from the view-projection matrix.
+    Frustum calculateFrustum();
 
     const glm::mat4& getProjection() const { return projectionMatrix; }
     const glm::mat4& getView() const { return viewMatrix; }

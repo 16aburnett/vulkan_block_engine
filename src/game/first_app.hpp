@@ -2,6 +2,7 @@
 
 #include "../engine/vox_descriptor.hpp"
 #include "../engine/vox_device.hpp"
+#include "debug_state.hpp"
 #include "vox_game_object.hpp"
 #include "../engine/vox_renderer.hpp"
 #include "../engine/vox_window.hpp"
@@ -40,6 +41,8 @@ private:
     std::unordered_map<std::string, std::unique_ptr<VoxTexture>> textures;
     std::unique_ptr<BufferDeletionQueue> bufferDeletionQueue;
     std::unique_ptr<World> world;
+
+    DebugState debugState;
 };
 
 } // namespace vox

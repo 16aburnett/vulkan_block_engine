@@ -5,7 +5,7 @@
 #include "../../engine/vox_buffer.hpp"
 #include "../../engine/vox_texture.hpp"
 #include "../vox_game_object.hpp"
-#include "../vox_frame_info.hpp"
+#include "../frame_info.hpp"
 #include "mesh_generation.hpp"
 #include "subchunk_data.hpp"
 #include "subchunk_vertex.hpp"
@@ -72,6 +72,9 @@ public:
     std::shared_ptr<SubchunkData> blockIds = nullptr;
     SubchunkMesh mesh;
     size_t drawListIndex = INVALID; // Index of this subchunk in the world's draw list, INVALID if not in the draw list
+    // WorldSpace AABB (for frustum culling)
+    glm::vec3 aabbMin;
+    glm::vec3 aabbMax;
 private:
     void createVertexBuffer(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
     void createIndexBuffer(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);

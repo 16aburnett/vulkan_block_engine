@@ -2,7 +2,7 @@
 
 #include "../buffer_deletion_queue.hpp"
 #include "chunk.hpp"
-#include "../vox_frame_info.hpp"
+#include "../frame_info.hpp"
 #include "../utils/thread_safe_queue.hpp"
 #include "../utils/worker_pool.hpp"
 #include "terrain_generation.hpp"

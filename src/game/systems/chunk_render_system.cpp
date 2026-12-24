@@ -75,7 +75,7 @@ void ChunkRenderSystem::createPipeline(VkRenderPass renderPass) {
         pipelineConfig);
 }
 
-void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Subchunk &subchunk) {
+void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRenderSystem &debugRenderSystem) {
     pipeline->bind(frameInfo.commandBuffer);
 
     // Only need to bind this once, not per object
@@ -100,56 +100,49 @@ void ChunkRenderSystem::renderChunk(FrameInfo &frameInfo, Subchunk &subchunk) {
         nullptr
     );
 
-    if (subchunk.getVertexCount() > 0) {
-        SimplePushConstantData push{};
-        push.modelMatrix = subchunk.transform.mat4();
-        // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
-        push.normalMatrix = subchunk.transform.normalMatrix();
+    Frustum frustum = frameInfo.camera.calculateFrustum();
+    if (frameInfo.debugState.freezeFrustum)
+        frustum = frameInfo.debugState.frozenFrustum;
 
-        vkCmdPushConstants(
-            frameInfo.commandBuffer,
-            pipelineLayout,
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-            0,
-            sizeof(SimplePushConstantData),
-            &push
-        );
-        subchunk.bind(frameInfo.commandBuffer);
-        subchunk.draw(frameInfo.commandBuffer);
+    // Draw debug wireframe for camera frustum
+    if (frameInfo.debugState.showDebug && frameInfo.debugState.showFrustum) {
+        glm::mat4 inverseViewProj{1.0f};
+        if (frameInfo.debugState.freezeFrustum)
+            inverseViewProj = frameInfo.debugState.frozenInvViewProjMatrix;
+        else
+            inverseViewProj = glm::inverse(frameInfo.camera.getProjection() * frameInfo.camera.getView());
+        debugRenderSystem.drawFrustum(inverseViewProj, glm::vec3(1.0f, 0.0f, 0.0f));
     }
-}
-
-void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world) {
-    pipeline->bind(frameInfo.commandBuffer);
-
-    // Only need to bind this once, not per object
-    vkCmdBindDescriptorSets(
-        frameInfo.commandBuffer,
-        VK_PIPELINE_BIND_POINT_GRAPHICS,
-        pipelineLayout,
-        0,
-        1,
-        &frameInfo.globalDescriptorSet,
-        0,
-        nullptr
-    );
-    vkCmdBindDescriptorSets(
-        frameInfo.commandBuffer,
-        VK_PIPELINE_BIND_POINT_GRAPHICS,
-        pipelineLayout,
-        1,
-        1,
-        &frameInfo.textureDescriptorSet,
-        0,
-        nullptr
-    );
 
     for (auto subchunk : world.getSubchunksToDraw()) {
         // Skip empty subchunks
         if (!subchunk) continue;
+
+        // Add debug bounding box
+        if (frameInfo.debugState.showDebug && frameInfo.debugState.showSubchunkAABBs)
+            debugRenderSystem.drawAABB(subchunk->aabbMin, subchunk->aabbMax, glm::vec3(1.0f, 1.0f, 1.0f));
+
         // Skip subchunks that have no geometry (vertex count is 0)
         // This should not happen
         if (subchunk->getVertexCount() == 0) continue;
+
+        // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
+        bool insideFrustum = true;
+        for (const glm::vec4& plane : {frustum.left, frustum.right, frustum.bottom, frustum.top, frustum.near, frustum.far}) {
+            // Furthest away point along the plane normal
+            glm::vec3 furthestAwayPoint{};
+            furthestAwayPoint.x = (plane.x >= 0) ? subchunk->aabbMax.x : subchunk->aabbMin.x;
+            furthestAwayPoint.y = (plane.y >= 0) ? subchunk->aabbMax.y : subchunk->aabbMin.y;
+            furthestAwayPoint.z = (plane.z >= 0) ? subchunk->aabbMax.z : subchunk->aabbMin.z;
+            // If the check returns negative, then the entire subchunk is on the opposite side of the frustum plane's inward normal
+            // Aka, completely outside of the frustum
+            if (glm::dot(glm::vec3(plane), furthestAwayPoint) + plane.w < 0) {
+                insideFrustum = false;
+                break;
+            }
+        }
+        if (!insideFrustum) continue;
+
         // FIXME: Push subchunk position as constant
         SimplePushConstantData push{};
         // push.modelMatrix = subchunk->transform.mat4();

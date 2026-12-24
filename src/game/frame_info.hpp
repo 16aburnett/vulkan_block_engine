@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../engine/vox_camera.hpp"
+#include "debug_state.hpp"
 #include "vox_game_object.hpp"
 #include "utils/frame_profiler.hpp"
 
@@ -43,6 +44,7 @@ struct FrameInfo {
     // We only want to do a few buffer uploads to avoid stalling the frame for too long
     uint8_t bufferUploadsLeftForFrame{MAX_BUFFER_UPLOADS_PER_FRAME};
     FrameProfiler& frameProfiler;
+    DebugState& debugState;
 };
 
 } // namespace vox

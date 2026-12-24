@@ -9,6 +9,9 @@ namespace vox {
 
 Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
     : device(device), world(world), chunkIndexX(chunkIndexX), subchunkIndexY(subchunkIndexY), chunkIndexZ(chunkIndexZ), texture(textureAtlas), bufferDeletionQueue(bufferDeletionQueue) {
+    // Initialize the world-space AABB for this subchunk
+    aabbMin = glm::vec3(chunkIndexX * CHUNK_SIZE, subchunkIndexY * CHUNK_SIZE, chunkIndexZ * CHUNK_SIZE);
+    aabbMax = aabbMin + glm::vec3(CHUNK_SIZE);
 }
 
 Subchunk::~Subchunk() = default;

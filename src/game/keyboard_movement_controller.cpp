@@ -3,7 +3,8 @@
 #include <limits>
 
 namespace vox {
-void KeyboardMovementController::moveInPlaneXZ(GLFWwindow* window, float deltaTime, VoxGameObject& gameObject) {
+
+void KeyboardMovementController::moveInPlaneXZ(GLFWwindow* window, float deltaTime, VoxGameObject& gameObject, VoxCamera* camera, DebugState& debugState) {
     glm::vec3 rotate{0.0f};
     if (glfwGetKey(window, keys.lookRight) == GLFW_PRESS) rotate.y -= 1.f;
     if (glfwGetKey(window, keys.lookLeft ) == GLFW_PRESS) rotate.y += 1.f;
@@ -34,14 +35,31 @@ void KeyboardMovementController::moveInPlaneXZ(GLFWwindow* window, float deltaTi
     
     bool isSprinting = false;
     bool isSuperSprinting = false;
-    if (glfwGetKey(window, keys.sprint      ) == GLFW_PRESS) isSprinting = !isSprinting;
-    if (glfwGetKey(window, keys.superSprint ) == GLFW_PRESS) isSuperSprinting = !isSuperSprinting;
+    if (glfwGetKey(window, keys.sprint      ) == GLFW_PRESS) isSprinting = true;
+    if (glfwGetKey(window, keys.superSprint ) == GLFW_PRESS) isSuperSprinting = true;
+
+    // Handle toggle keys for debug features
+    // FIXME: These need to use a key callback, otherwise these toggle repeatedly while the key is held down
+    if (glfwGetKey(window, keys.freeze) == GLFW_PRESS) {
+        debugState.freezeFrustum = !debugState.freezeFrustum;
+        if (debugState.freezeFrustum) {
+            debugState.frozenFrustum = camera->calculateFrustum();
+            debugState.frozenInvViewProjMatrix = glm::inverse(camera->getProjection() * camera->getView());
+        }
+    }
+
+    if (glfwGetKey(window, keys.showSubchunkAABBs) == GLFW_PRESS) {
+        debugState.showSubchunkAABBs = !debugState.showSubchunkAABBs;
+    }
+
+    if (glfwGetKey(window, keys.showDebug) == GLFW_PRESS) {
+        debugState.showDebug = !debugState.showDebug;
+    }
 
     // Ensure we only apply movement if there is a significant input to avoid division by zero
     if (glm::dot(moveDir, moveDir) > std::numeric_limits<float>::epsilon()) {
         gameObject.transform.translation += (isSuperSprinting ? superSprintSpeed : (isSprinting ? sprintSpeed : moveSpeed)) * deltaTime * glm::normalize(moveDir);
     }
-
 }
 
 } // namespace vox

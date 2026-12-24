@@ -1,6 +1,8 @@
 #pragma once
 
+#include "../engine/vox_camera.hpp"
 #include "vox_game_object.hpp"
+#include "debug_state.hpp"
 
 namespace vox {
 
@@ -19,9 +21,12 @@ public:
         int lookDown     = GLFW_KEY_DOWN;
         int sprint       = GLFW_KEY_LEFT_SHIFT;
         int superSprint  = GLFW_KEY_LEFT_CONTROL;
+        int freeze       = GLFW_KEY_F;
+        int showSubchunkAABBs = GLFW_KEY_G;
+        int showDebug    = GLFW_KEY_H;
     };
 
-    void moveInPlaneXZ(GLFWwindow* window, float deltaTime, VoxGameObject& gameObject);
+    void moveInPlaneXZ(GLFWwindow* window, float deltaTime, VoxGameObject& gameObject, VoxCamera* camera, DebugState& debugInfo);
 
     KeyMappings keys{};
     float moveSpeed{3.0f};

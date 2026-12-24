@@ -207,4 +207,31 @@ void VoxCamera::setViewYXZ(glm::vec3 position, glm::vec3 rotation) {
     inverseViewMatrix[3][2] = position.z;
 }
 
+Frustum VoxCamera::calculateFrustum() {
+    Frustum frustum;
+    const glm::mat4& m = projectionMatrix * viewMatrix;
+    // row3 + row0
+    frustum.left   = glm::vec4(m[0][3] + m[0][0], m[1][3] + m[1][0], m[2][3] + m[2][0], m[3][3] + m[3][0]);
+    // row3 - row0
+    frustum.right  = glm::vec4(m[0][3] - m[0][0], m[1][3] - m[1][0], m[2][3] - m[2][0], m[3][3] - m[3][0]);
+    // row3 + row1
+    frustum.bottom = glm::vec4(m[0][3] + m[0][1], m[1][3] + m[1][1], m[2][3] + m[2][1], m[3][3] + m[3][1]);
+    // row3 - row1
+    frustum.top    = glm::vec4(m[0][3] - m[0][1], m[1][3] - m[1][1], m[2][3] - m[2][1], m[3][3] - m[3][1]);
+    // row2 (dont need row3)
+    frustum.near   = glm::vec4(m[0][2], m[1][2], m[2][2], m[3][2]);
+    // row3 - row2
+    frustum.far    = glm::vec4(m[0][3] - m[0][2], m[1][3] - m[1][2], m[2][3] - m[2][2], m[3][3] - m[3][2]);
+
+    // Normalize the frustum planes
+    frustum.left   /= glm::length(glm::vec3(frustum.left));
+    frustum.right  /= glm::length(glm::vec3(frustum.right));
+    frustum.bottom /= glm::length(glm::vec3(frustum.bottom));
+    frustum.top    /= glm::length(glm::vec3(frustum.top));
+    frustum.near   /= glm::length(glm::vec3(frustum.near));
+    frustum.far    /= glm::length(glm::vec3(frustum.far));
+
+    return frustum;
+}
+
 } // namespace vox
