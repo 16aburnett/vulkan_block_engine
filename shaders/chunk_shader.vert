@@ -36,15 +36,7 @@ void main() {
     vec4 positionWorldSpace = pushConstants.modelMatrix * vec4(position, 1.0);
     gl_Position = ubo.projection * ubo.view * positionWorldSpace;
     fragPositionWorldSpace = positionWorldSpace.xyz;
-    // fragNormalWorldSpace = normalize(mat3(pushConstants.normalMatrix) * getNormalFromId(normalId));
-    // fragColor = getColorFromTextureId(textureId);
-    // const float tileSize = 16.0;
-    // const float atlasWidthPixels = 160.0;
-    // const float atlasHeightPixels = 320.0;
-    // const float atlasWidthIndices = atlasWidthPixels / tileSize;
-    // const float atlasHeightIndices = atlasHeightPixels / tileSize;
-    // const float texCoordBaseX = mod(float(textureId), atlasWidthIndices);
-    // const float texCoordBaseY = floor(float(textureId) / atlasWidthIndices);
+    fragNormalWorldSpace = normal;
     fragTexCoord = texCoord;
     fragTextureId = textureId;
 }

@@ -65,9 +65,36 @@ void main() {
     // vec3 specularControlColor = fragColor;
     // outColor = vec4(ambientLight * fragColor + diffuseLight * fragColor + specularLight * specularControlColor, 1.0);
     vec4 color = texture(texSampler, vec3(fragTexCoord.xy, fragTextureId));
+
+    // Distant fog effect
+    vec3 fogColor = vec3(0.40, 0.65, 0.90); // matches the sky color
+    vec3 cameraPos = ubo.inverseView[3].xyz;
+    float dist = length(fragPositionWorldSpace - cameraPos);
+    float fogStart = 40.0; // start fading around 60–70% of render distance
+    float fogEnd = 150.0;  // hit full sky color at the edge of render distance
+    const float maxFog = 0.15;
+    float fogFactor = clamp((dist - fogStart) / (fogEnd - fogStart), 0.0, 1.0) * maxFog;
+    color.rgb = mix(color.rgb, fogColor, fogFactor);
+
+    // Shade based on normal (for basic lighting)
+    vec3 normal = normalize(fragNormalWorldSpace);
+    float intensity = 1.0;
+    if (normal.y > 0.5) {
+        intensity = 1.0; // Top
+    } else if (normal.y < -0.5) {
+        intensity = 0.5; // Bottom
+    } else if (abs(normal.z) > 0.5) {
+        intensity = 0.8; // North / South
+    } else if (abs(normal.x) > 0.5) {
+        intensity = 0.6; // East / West
+    }
+    intensity = clamp(intensity, 0.0, 1.0);
+    color.rgb *= intensity;
+
     // Discard transparent fragments
     if (color.a < 0.1) {
         discard;
     }
+
     outColor = color;
 }
