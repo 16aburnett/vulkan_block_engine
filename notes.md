@@ -125,13 +125,13 @@ https://www.vkguide.dev/docs/chapter_5
 
 - the tutorial uses the stb_image library to load textures
 
-# Rendering the Minecraft world
+# Rendering the world
 
 - break up the world into chunks
 - each chunk is 1 draw call
 - on the CPU, we build the geometry for the chunk, ignoring faces that are hidden to save space and time
 - instancing does not sound like the correct thing for this
-    - in the threejs minecraft clone I made, I was using an instanced mesh of a quad for the block faces and this gave a huge speedup since it reduced down to a single draw call
+    - in the threejs game I made, I was using an instanced mesh of a quad for the block faces and this gave a huge speedup since it reduced down to a single draw call
     - but this was still super wasteful.
     - 72+ bytes per quad
     - and is not set up to be a good fit for greedy meshing
@@ -167,9 +167,7 @@ Chunk size
 - smaller chunk sizes would only require rebuilding the chunk cube when blocks are mined/placed in that specific chunk
 - smaller chunk sizes also 
 - We can also bump up the size of a chunk to 32x32x32 to cut down on draw calls
-- i believe minecraft does these cubic chunks as well
 - I do not know what size is best for performance. it might be good to experiment
-- I will add that chunk sizes felt small in the threejs minecraft clone and make it 
 
 ## World
 Once we have a chunk able to render, we add another layer on top for managing the world, similar to the threejs clone.
@@ -221,4 +219,4 @@ https://www.youtube.com/watch?v=ztkh1r1ioZo
     - he was able to get 17,000 fps. surely i should be able to at least get 120 fps from some of them
     - it just needs to be fast enough that the bottleneck lies elsewhere.
         - [the monitor's refresh rate being the bottleneck preferably]
-    - one thing this does not include is the time it takes to build the mesh on the CPU which is necessary for a fully modifiable world. The threejs minecraft clone i made was smooth up until it needed to generate a mesh for new chunks
+    - one thing this does not include is the time it takes to build the mesh on the CPU which is necessary for a fully modifiable world. The threejs block game i made was smooth up until it needed to generate a mesh for new chunks
