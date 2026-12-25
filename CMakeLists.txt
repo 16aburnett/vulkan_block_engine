@@ -22,9 +22,9 @@ target_include_directories(stb_image SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/exter
 # ---- Main source code ----
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.cpp)
-add_executable(first_app ${SOURCES})
+add_executable(voxel_game ${SOURCES})
 # stdc++exp - for newer features like std::print (this may only be necessary for MINGW)
-target_link_libraries(first_app PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image stdc++exp)
+target_link_libraries(voxel_game PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image stdc++exp)
 
 # ---- Shader compilation (GLSL -> SPIR-V) ----
 # find_package(Vulkan) locates glslc for us; Vulkan_GLSLC_EXECUTABLE is set
@@ -53,4 +53,4 @@ foreach (SHADER ${SHADER_SOURCES})
 endforeach ()
 
 add_custom_target(shaders DEPENDS ${SPIRV_BINARY_FILES})
-add_dependencies(first_app shaders)
+add_dependencies(voxel_game shaders)

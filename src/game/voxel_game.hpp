@@ -14,16 +14,16 @@
 
 namespace vox {
 
-class FirstApp {
+class VoxelGame {
 public:
     static constexpr int WIDTH = 800;
     static constexpr int HEIGHT = 600;
 
-    FirstApp();
-    ~FirstApp();
+    VoxelGame();
+    ~VoxelGame();
 
-    FirstApp(const FirstApp &) = delete;
-    FirstApp &operator=(const FirstApp &) = delete;
+    VoxelGame(const VoxelGame &) = delete;
+    VoxelGame &operator=(const VoxelGame &) = delete;
 
     void run();
 

@@ -1,4 +1,4 @@
-#include "first_app.hpp"
+#include "voxel_game.hpp"
 
 #include "systems/point_light_system.hpp"
 #include "systems/simple_render_system.hpp"
@@ -24,7 +24,7 @@
 
 namespace vox {
 
-FirstApp::FirstApp() {
+VoxelGame::VoxelGame() {
     globalPool = VoxDescriptorPool::Builder{device}
                      .setMaxSets(VoxSwapChain::MAX_FRAMES_IN_FLIGHT + 1)
                      .addPoolSize(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VoxSwapChain::MAX_FRAMES_IN_FLIGHT)
@@ -37,9 +37,9 @@ FirstApp::FirstApp() {
     world = std::make_unique<World>(device, *textures["block_texture_atlas"], *bufferDeletionQueue);
 }
 
-FirstApp::~FirstApp() {}
+VoxelGame::~VoxelGame() {}
 
-void FirstApp::run() {
+void VoxelGame::run() {
 
     // MAX_FRAMES_IN_FLIGHT dictates how many frames can be processed simultaneously by the swap chain.
     // We're using multiple uniform buffers, one for each frame in flight, to avoid synchronization issues.
@@ -189,7 +189,7 @@ void FirstApp::run() {
     vkDeviceWaitIdle(device.device());
 }
 
-void FirstApp::loadTextures() {
+void VoxelGame::loadTextures() {
     std::cout << "Loading textures..." << std::endl;
 
     std::cout << "   Loading block_texture_atlas.png" << std::endl;
@@ -199,7 +199,7 @@ void FirstApp::loadTextures() {
     std::cout << "All textures loaded." << std::endl;
 }
 
-void FirstApp::loadGameObjects() {
+void VoxelGame::loadGameObjects() {
     // // Smooth vase model
     // std::shared_ptr<VoxModel> smoothVaseModel = VoxModel::createModelFromFile(device, "models/smooth_vase.obj");
     // std::cout << "Model created: smooth_vase.obj" << std::endl;

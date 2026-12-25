@@ -1,11 +1,11 @@
 
-#include "game/first_app.hpp"
+#include "game/voxel_game.hpp"
 
 #include <cstdlib>
 #include <iostream>
 
 int main() {
-    vox::FirstApp app{};
+    vox::VoxelGame app{};
 
     try {
         app.run();
