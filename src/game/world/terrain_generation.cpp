@@ -271,37 +271,43 @@ void TerrainGenerator::generateResources(ChunkData& chunk, int32_t worldX, int32
 }
 
 void TerrainGenerator::generateVegetation(ChunkData& chunk, int32_t worldX, int32_t worldZ) {
-    // RNG is created here instead of the constructor so that
-    // vegetation is deterministic
-    // Applying the chunk coords to the seed will create
-    // variety between chunks.
-    // There will be some repetition but it shouldnt be as noticeable
-    // due to the "* 10"
-    std::mt19937 vegetationRNG(seed + worldX * 10 + worldZ);
-    std::uniform_real_distribution<double> dist (0.0, 1.0);
-    for (int x = worldX; x < worldX + CHUNK_SIZE; ++x) {
-        for (int z = worldZ; z < worldZ + CHUNK_SIZE; ++z) {
-            const int localX = x - worldX;
-            const int localZ = z - worldZ;
-            // Determine what biome this is so we know what tree to
-            // spawn and with what frequency
-            BiomeId biome = getBiome(x, z);
-            double treeDensity = biomeStaticData[static_cast<size_t>(biome)].treeDensity;
-            
-            // Ensure that we are going to spawn a tree here
-            double randomValue = dist(vegetationRNG);
-            if (randomValue >= treeDensity)
-                continue;
+    // Generate vegetation for a 3x3 grid of chunks, but only update the center chunk
+    // Surrounding chunks will be discarded, only the center chunk will be updated
+    // This avoids edge artifacts when generating trees near chunk borders
+    for (int chunki = -1; chunki <= 1; ++chunki) {
+        for (int chunkj = -1; chunkj <= 1; ++chunkj) {
+            int chunkWorldX = worldX + chunki * CHUNK_SIZE;
+            int chunkWorldZ = worldZ + chunkj * CHUNK_SIZE;
+            // RNG is created here instead of the constructor so that vegetation is deterministic
+            // Applying the chunk coords to the seed will create variety between chunks.
+            // There will be some repetition but it shouldnt be as noticeable due to the "* 10"
+            // FIXME: Use a hash for the seed to avoid repetition
+            std::mt19937 vegetationRNG(seed + chunkWorldX * 10 + chunkWorldZ);
+            std::uniform_real_distribution<double> dist (0.0, 1.0);
+            for (int localX = chunki * CHUNK_SIZE; localX < (chunki + 1) * CHUNK_SIZE; ++localX) {
+                for (int localZ = chunkj * CHUNK_SIZE; localZ < (chunkj + 1) * CHUNK_SIZE; ++localZ) {
+                    int x = worldX + localX;
+                    int z = worldZ + localZ;
+                    // Determine what biome this is so we know what tree to
+                    // spawn and with what frequency
+                    BiomeId biome = getBiome(x, z);
+                    double treeDensity = biomeStaticData[static_cast<size_t>(biome)].treeDensity;
 
-            // Determine where the surface is so we know where to where to spawn the tree
-            // FIXME: Pre-calculate the surface height map
-            int surfaceHeight = getElevation(x, z);
+                    // Ensure that we are going to spawn a tree here
+                    double randomValue = dist(vegetationRNG);
+                    if (randomValue >= treeDensity)
+                        continue;
 
-            // Spawn tree
-            auto treeGenerator = biomeStaticData[static_cast<size_t>(biome)].treeGenerator;
-            if (treeGenerator)
-                treeGenerator (chunk, localX, surfaceHeight+1, localZ, vegetationRNG);
+                    // Determine where the surface is so we know where to where to spawn the tree
+                    // FIXME: Pre-calculate the surface height map (getBiome calls this too)
+                    int surfaceHeight = getElevation(x, z);
 
+                    // Spawn tree
+                    auto treeGenerator = biomeStaticData[static_cast<size_t>(biome)].treeGenerator;
+                    if (treeGenerator)
+                        treeGenerator (chunk, localX, surfaceHeight+1, localZ, vegetationRNG);
+                }
+            }
         }
     }
 }

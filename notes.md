@@ -3,6 +3,13 @@
 Following tutorial from: https://www.youtube.com/watch?v=lr93-_cC8v4&list=PL8327DO66nu9qYVKLDmdLW_84-yE4auCR&index=2
 
 
+# Game ideas
+
+- automation! (farm, mine, fish, craft, etc)
+- better storage on the move (backpacks, what else)
+- more industrial/modern than minecraft (cars, planes, boats)
+- cities
+
 # Planned file layout
 
 ```
