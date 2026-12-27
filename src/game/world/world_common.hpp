@@ -10,6 +10,7 @@ constexpr int SUBCHUNK_SIZE = 16;
 constexpr int SUBCHUNKS_PER_CHUNK = 16;
 constexpr int CHUNK_SIZE = SUBCHUNK_SIZE;
 constexpr int CHUNK_HEIGHT = SUBCHUNKS_PER_CHUNK * SUBCHUNK_SIZE;
+constexpr int WORLD_HEIGHT = CHUNK_HEIGHT;
 
 inline constexpr bool debugEnabled = false;
 

@@ -1,12 +1,10 @@
 #pragma once
 
-#include <cstdint>
-
 namespace vox {
 
 // Enum of block IDs
 // Note: uint32 might be overkill, might want to explore uint16 (65k blocks max)
-enum BlockId : uint32_t {
+enum class BlockId : int {
     Air =                 0,
     Grass =               1,
     Dirt =                2,
@@ -37,6 +35,9 @@ enum BlockId : uint32_t {
     Cobblestone =         27,
     Chest =               28,
     Furnace =             29,
+
+    // Total number of block IDs
+    Count = 30
 };
     
 } // namespace vox

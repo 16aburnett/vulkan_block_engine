@@ -65,7 +65,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {0.0f, 0.0f, 1.0f},
-                        blockStaticData[blockId].textureIds.front
+                        blockStaticData[static_cast<int>(blockId)].textureIds.front
                     );
                 }
                 // -Z face (Back, facing -Z away from viewer)
@@ -89,7 +89,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {0.0f, 0.0f, -1.0f},
-                        blockStaticData[blockId].textureIds.back
+                        blockStaticData[static_cast<int>(blockId)].textureIds.back
                     );
                 }
                 // +X face (Right)
@@ -113,7 +113,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {1.0f, 0.0f, 0.0f},
-                        blockStaticData[blockId].textureIds.right
+                        blockStaticData[static_cast<int>(blockId)].textureIds.right
                     );
                 }
                 // -X face (Left)
@@ -137,7 +137,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 1.0f},
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {-1.0f, 0.0f, 0.0f},
-                        blockStaticData[blockId].textureIds.left
+                        blockStaticData[static_cast<int>(blockId)].textureIds.left
                     );
                 }
                 // +Y face (Top)
@@ -161,7 +161,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 1.0f, subchunkWorldPositionZ + k + 0.0f},
                         {0.0f, 1.0f, 0.0f},
-                        blockStaticData[blockId].textureIds.top
+                        blockStaticData[static_cast<int>(blockId)].textureIds.top
                     );
                 }
                 // -Y face (Bottom)
@@ -187,7 +187,7 @@ SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData) {
                         {subchunkWorldPositionX + i + 1.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
                         {subchunkWorldPositionX + i + 0.0f, subchunkWorldPositionY + j + 0.0f, subchunkWorldPositionZ + k + 1.0f},
                         {0.0f, -1.0f, 0.0f},
-                        blockStaticData[blockId].textureIds.bottom
+                        blockStaticData[static_cast<int>(blockId)].textureIds.bottom
                     );
                 }
             }

@@ -2,16 +2,24 @@
 
 #include "block_id.hpp"
 
+#include <cstdint>
 
 namespace vox {
 
-    struct FaceTextureIds {
+struct FaceTextureIds {
     uint32_t top;
     uint32_t front;
     uint32_t back;
     uint32_t left;
     uint32_t right;
     uint32_t bottom;
+};
+
+struct ResourceGeneration {
+    double scale;
+    double scarcity;
+    double offset;
+    int maxHeight;
 };
 
 struct BlockStaticData {
@@ -21,11 +29,11 @@ struct BlockStaticData {
     bool isTransparent;
     FaceTextureIds textureIds; // 1 per face
     bool isResource;
+    ResourceGeneration resourceGeneration;
     // ItemId itemToDrop;
     float mineDuration;
     // ToolType preferredTool;
 };
-
 
 inline constexpr BlockStaticData blockStaticData[] = {
     {
@@ -35,6 +43,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         true,
         {0, 0, 0, 0, 0, 0}, // Air does not have a texture
         false,
+        {},
         // null,
         0.0,
         // ToolType.None,
@@ -46,6 +55,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {4, 3, 3, 3, 3, 2},
         false,
+        {},
         // ItemId.GrassBlock,
         0.75,
         // ToolType.Shovel,
@@ -57,6 +67,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {2, 2, 2, 2, 2, 2},
         false,
+        {},
         // ItemId.DirtBlock,
         0.75,
         // ToolType.Shovel,
@@ -68,6 +79,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {1, 1, 1, 1, 1, 1},
         false,
+        {},
         // ItemId.CobblestoneBlock,
         7.0,
         // ToolType.Pickaxe,
@@ -79,6 +91,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {5, 5, 5, 5, 5, 5},
         false,
+        {},
         // ItemId.SandBlock,
         0.75,
         // ToolType.Shovel,
@@ -90,6 +103,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         true,
         {6, 6, 6, 6, 6, 6},
         false,
+        {},
         // ItemId.WaterBlock,
         1.0,
         // ToolType.None,
@@ -101,6 +115,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {8, 7, 7, 7, 7, 8},
         false,
+        {},
         // ItemId.LogBlock,
         2.0,
         // ToolType.Axe,
@@ -112,6 +127,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {9, 9, 9, 9, 9, 9},
         false,
+        {},
         // ItemId.LeavesBlock,
         0.5,
         // ToolType.Hoe,
@@ -123,12 +139,12 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {16, 16, 16, 16, 16, 16},
         true,
-        // resourceGeneration: {
-        //     scale: 15,
-        //     scarcity: 0.91,
-        //     offset: 0,
-        //     maxHeight: -1
-        // },
+        {
+            15,
+            0.91,
+            0,
+            -1
+        },
         // itemToDrop: ItemId.Coal,
         7.0,
         // preferredTool: ToolType.Pickaxe,
@@ -140,12 +156,12 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {17, 17, 17, 17, 17, 17},
         true,
-        // resourceGeneration: {
-        //     scale: 16,
-        //     scarcity: 0.94,
-        //     offset: 5,
-        //     maxHeight: -1
-        // },
+        {
+            16,
+            0.94,
+            5,
+            -1
+        },
         // itemToDrop: ItemId.IronIngot,
         7.0,
         // preferredTool: ToolType.Pickaxe,
@@ -157,12 +173,12 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {18, 18, 18, 18, 18, 18},
         true,
-        // resourceGeneration: {
-        //     scale: 10,
-        //     scarcity: 0.9,
-        //     offset: 10,
-        //     maxHeight: 32
-        // },
+        {
+            10,
+            0.9,
+            10,
+            32
+        },
         // itemToDrop: ItemId.GoldIngot,
         8.0,
         // preferredTool: ToolType.Pickaxe,
@@ -174,12 +190,12 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {19, 19, 19, 19, 19, 19},
         true,
-        // resourceGeneration: {
-        //     scale: 10,
-        //     scarcity: 0.925,
-        //     offset: 15,
-        //     maxHeight: 16
-        // },
+        {
+            10,
+            0.925,
+            15,
+            16
+        },
         // itemToDrop: ItemId.Diamond,
         9.0,
         // preferredTool: ToolType.Pickaxe,
@@ -191,6 +207,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {21, 20, 20, 20, 20, 20},
         false,
+        {},
         // ItemId::AridGrassBlock,
         0.75,
         // ToolType::Shovel,
@@ -202,6 +219,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {23, 22, 22, 22, 22, 2},
         false,
+        {},
         // ItemId::TropicalGrassBlock,
         0.75,
         // ToolType::Shovel,
@@ -213,6 +231,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {25, 24, 24, 24, 24, 2},
         false,
+        {},
         // ItemId::ColdGrassBlock,
         0.75,
         // ToolType::Shovel,
@@ -224,6 +243,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {27, 26, 26, 26, 26, 27},
         false,
+        {},
         // ItemId.CactusBlock,
         0.75,
         // ToolType.None,
@@ -235,6 +255,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {29, 28, 28, 28, 28, 29},
         false,
+        {},
         // ItemId.JungleLogBlock,
         2.0,
         // ToolType.Axe,
@@ -246,6 +267,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {31, 30, 30, 30, 30, 31},
         false,
+        {},
         // ItemId.PineLogBlock,
         2.0,
         // ToolType.Axe,
@@ -257,6 +279,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {33, 32, 32, 32, 32, 33},
         false,
+        {},
         // ItemId.AcaciaLogBlock,
         2.0,
         // ToolType.Axe,
@@ -268,6 +291,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {35, 35, 35, 35, 35, 35},
         false,
+        {},
         // ItemId.JungleLeavesBlock,
         0.5,
         // ToolType.Hoe,
@@ -279,6 +303,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {34, 34, 34, 34, 34, 34},
         false,
+        {},
         // ItemId.PineLeavesBlock,
         0.5,
         // ToolType.Hoe,
@@ -290,6 +315,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {36, 36, 36, 36, 36, 36},
         false,
+        {},
         // ItemId.AcaciaLeavesBlock,
         0.5,
         // ToolType.Hoe,
@@ -301,6 +327,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {12, 12, 12, 12, 12, 12},
         false,
+        {},
         // ItemId.OakWoodenPlanksBlock,
         2.0,
         // ToolType.Axe,
@@ -312,6 +339,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {37, 37, 37, 37, 37, 37},
         false,
+        {},
         // ItemId.JungleWoodenPlanksBlock,
         2.0,
         // ToolType.Axe,
@@ -323,6 +351,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {38, 38, 38, 38, 38, 38},
         false,
+        {},
         // ItemId.PineWoodenPlanksBlock,
         2.0,
         // ToolType.Axe,
@@ -334,6 +363,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {39, 39, 39, 39, 39, 39},
         false,
+        {},
         // ItemId.AcaciaWoodenPlanksBlock,
         2.0,
         // ToolType.Axe,
@@ -345,6 +375,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {15, 13, 13, 14, 14, 12},
         false,
+        {},
         // itemToDrop: ItemId.CraftingTableBlock,
         2.0,
         // preferredTool: ToolType.Axe,
@@ -358,6 +389,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {11, 11, 11, 11, 11, 11},
         false,
+        {},
         // ItemId.CobblestoneBlock,
         7.0,
         // ToolType.Pickaxe,
@@ -369,6 +401,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {42, 40, 41, 41, 41, 42},
         false,
+        {},
         // ItemId.ChestBlock,
         2.0,
         // ToolType.Axe,
@@ -387,6 +420,7 @@ inline constexpr BlockStaticData blockStaticData[] = {
         false,
         {43, 45, 44, 44, 44, 43},
         false,
+        {},
         // ItemId.Furnace,
         7.0,
         // ToolType.Pickaxe,
@@ -407,7 +441,5 @@ inline constexpr BlockStaticData blockStaticData[] = {
         // interface: FurnaceUI
     }
 };
-
-
 
 }

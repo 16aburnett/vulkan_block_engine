@@ -73,8 +73,8 @@ private:
     BufferDeletionQueue& bufferDeletionQueue;
 
     // Terrain generation
-    // std::unique_ptr<TerrainGenerator> terrainGenerator;
-    int chunkRenderDistance = 10;
+    std::unique_ptr<TerrainGenerator> terrainGenerator;
+    int chunkRenderDistance = 15;
     float chunkGenerationDelay = 0.0f;
     float lastChunkGenerationTime = 0.0f;
     bool shouldLoadFollowPlayer = true;

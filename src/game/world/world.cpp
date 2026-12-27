@@ -15,6 +15,7 @@ World::World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& b
       textureAtlas(textureAtlas),
       bufferDeletionQueue(bufferDeletionQueue),
       workerPool(std::thread::hardware_concurrency() - 1) {
+    terrainGenerator = std::make_unique<TerrainGenerator>();
     pregenerateChunks();
 }
 
@@ -177,7 +178,7 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
             std::cout << "Generating terrain for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
         }
 
-        auto chunkData = generateSimpleTerrain(chunk->getIndexX(), chunk->getIndexZ());
+        auto chunkData = terrainGenerator->generateTerrain(chunk->getIndexX() * CHUNK_SIZE, chunk->getIndexZ() * CHUNK_SIZE);
         for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
             if (chunk->subchunks[subchunkIndex]) {
                 chunk->subchunks[subchunkIndex]->blockIds = chunkData->subchunkDatas[subchunkIndex];
@@ -203,7 +204,7 @@ void World::queueTerrainGenJobs()
         const int32_t chunkIndexX = chunk->getIndexX();
         const int32_t chunkIndexZ = chunk->getIndexZ();
         workerPool.enqueue([this, chunkIndexX, chunkIndexZ]() {
-            auto chunkData = generateSimpleTerrain(chunkIndexX, chunkIndexZ);
+            auto chunkData = terrainGenerator->generateTerrain(chunkIndexX * CHUNK_SIZE, chunkIndexZ * CHUNK_SIZE);
             terrainGenerationResultQueue.push({chunkIndexX, chunkIndexZ, std::move(chunkData)});
         });
 

@@ -220,3 +220,30 @@ https://www.youtube.com/watch?v=ztkh1r1ioZo
     - it just needs to be fast enough that the bottleneck lies elsewhere.
         - [the monitor's refresh rate being the bottleneck preferably]
     - one thing this does not include is the time it takes to build the mesh on the CPU which is necessary for a fully modifiable world. The threejs block game i made was smooth up until it needed to generate a mesh for new chunks
+
+# Terrain generation
+
+- much of the terrain generation work has already been done in my previous games, I would just need to port it over and expand upon it
+
+## Terrain generation with worker threads
+
+one challenge: now that we are doing terrain gen on a background thread, we cannot simply access adjacent chunks for feature generation that spans chunk boundaries.
+
+There are a couple ways to handle this:
+- add a new chunk pipeline pass for features that has access to surrounding chunks
+    - this is similar to how the mesh generation needs surrounding subchunks
+    - only trigger feature generation when all surrounding (3x3) chunks have their base terrain
+    - generate chunk updates for 3x3 chunks and merge in (might yield conflicts?)
+- generate features surrounding the current chunk and only update the middle chunk
+    - this duplicates work as we generate the trees for the surrounding chunks and discard anything that doesnt fall in the middle chunk
+    - but this allows us to still only update a single chunk
+    - no additional pipeline stage needed
+
+one thing I am still not completely sure about is features that span more than a 3x3. i dont know if any of the listed methods solve that.
+
+further ideas:
+- dont thread feature generation?
+    - do we need it to be parallel? trees are only a handful of blocks, surely that doesnt wrack up milliseconds
+- lock multiple chunks at a time
+    - if doing feature generation, lock the 3x3 chunks so nothing else can touch them, then only move center to ready, and downgrade surrounding?
+- just create the feature, then place it? although this does not account for the current state of the chunk, trees IRL mold to their surroundings

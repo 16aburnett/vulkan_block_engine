@@ -91,7 +91,7 @@ void VoxelGame::run() {
     VoxCamera camera{};
     camera.setViewTarget(glm::vec3(0.0f), glm::vec3(16.0f, 0.0f, 16.0f));
     auto viewerObject = VoxGameObject::createGameObject();
-    viewerObject.transform.translation = glm::vec3(0.0f, 32.0f, 0.0f);
+    viewerObject.transform.translation = glm::vec3(0.0f, CHUNK_HEIGHT / 2.0f + 20, 0.0f);
     viewerObject.transform.rotation = glm::vec3(glm::radians(-30.0f), glm::radians(180.0f+45.0f), 0.0f);
     KeyboardMovementController cameraController{};
 
