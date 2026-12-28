@@ -217,6 +217,14 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
         }
 
         chunk->setState(ChunkState::Ready);
+        
+        // Chunk is now ready for meshing
+        // Add all subchunks of this chunk to the list of subchunks to mesh
+        for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
+            if (chunk->subchunks[subchunkIndex]) {
+                subchunksToMesh.push_back(glm::ivec3(chunk->getIndexX(), subchunkIndex, chunk->getIndexZ()));
+            }
+        }
     }
 }
 
@@ -270,177 +278,187 @@ void World::applyTerrainGenResults()
             }
         }
         chunk->setState(ChunkState::Ready);
+
+        // Chunk is now ready for meshing
+        // Add all subchunks of this chunk to the list of subchunks to mesh
+        for (int subchunkIndex = 0; subchunkIndex < SUBCHUNKS_PER_CHUNK; ++subchunkIndex) {
+            if (chunk->subchunks[subchunkIndex]) {
+                subchunksToMesh.push_back(glm::ivec3(result.chunkIndexX, subchunkIndex, result.chunkIndexZ));
+            }
+        }
     }
 }
 
 // FIXME: Remove this in favor of the worker pool mesh generation
-void World::generateMeshesForChunksThatNeedIt ()
-{
-    auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
-        currentLoadPosition.x,
-        currentLoadPosition.y,
-        currentLoadPosition.z
-    );
-    // This ignores the chunks that are loaded, but outside the render distance
-    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
-    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
-    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
-    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
-    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
-        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
-            uint64_t key = packChunkIndex(x, z);
-            auto chunkIt = loadedChunks.find (key);
+void World::generateMeshesForChunksThatNeedIt () {
+    subchunksStillWaiting.clear();
+    subchunksStillWaiting.reserve(subchunksToMesh.size());
+    for (auto key : subchunksToMesh) {
+        int32_t x = key.x;
+        int32_t z = key.z;
+        uint64_t packedKey = packChunkIndex(x, z);
+        auto chunkIt = loadedChunks.find (packedKey);
 
-            // Ensure chunk exists
-            if (chunkIt == loadedChunks.end())
-                continue;
-            auto& chunk = chunkIt->second;
+        // Ensure chunk exists (skip if not loaded anymore)
+        if (chunkIt == loadedChunks.end())
+            continue;
+        auto& chunk = chunkIt->second;
 
-            // Ensure the chunk is ready for mesh generation
-            if (chunk->getState() != ChunkState::Ready)
-                continue;
+        // Ensure the chunk is still ready for mesh generation
+        if (chunk->getState() != ChunkState::Ready)
+            continue;
 
-            // Ensure chunk needs a new mesh
-            if (!chunk->hasSubchunksThatNeedMeshGeneration())
-                continue;
+        auto &subchunk = chunk->getSubchunks()[key.y];
+        // Ensure the subchunk exists and needs a mesh
+        if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr)
+            continue;
 
-            // Ensure that neighboring meshes have their terrain generated
-            // This is needed so that we can eliminate unneeded faces at chunk boundaries
-            // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
-            auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
-            bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
-            auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
-            bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
-            auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
-            bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
-            auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
-            bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
-            if (!isNorthGenerated
-                || !isEastGenerated
-                || !isSouthGenerated
-                || !isWestGenerated) {
-                if constexpr (debugEnabled) {
-                    std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
-                }
-                continue;
+        // Ensure that neighboring meshes have their terrain generated
+        // This is needed so that we can eliminate unneeded faces at chunk boundaries
+        // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
+        auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
+        bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
+        auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
+        bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
+        auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
+        bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
+        auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
+        bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
+        if (!isNorthGenerated
+            || !isEastGenerated
+            || !isSouthGenerated
+            || !isWestGenerated) {
+            if constexpr (debugEnabled) {
+                std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
             }
-
-            for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
-                auto &subchunk = chunk->getSubchunks()[i];
-                // Ensure the subchunk exists and needs a mesh
-                if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr) {
-                    continue;
-                }
-
-                subchunk->setState(SubchunkState::MeshQueued);
-
-                if constexpr (debugEnabled) {
-                    std::cout << "Generating meshes for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
-                }
-
-                // Generate the mesh for the subchunk
-                SubchunkMeshGenerationData meshData;
-                meshData.x = chunk->getIndexX() * CHUNK_SIZE;
-                meshData.y = i * CHUNK_SIZE;
-                meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
-                meshData.center = subchunk->blockIds;
-                meshData.up = i == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[i + 1]->blockIds;
-                meshData.down = i == 0                     ? nullptr : chunk->getSubchunks()[i - 1]->blockIds;
-                meshData.left = westChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.right = eastChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.front = southChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.back = northChunkIt->second->getSubchunks()[i]->blockIds;
-                subchunk->meshData = generateMesh(meshData);
-
-                subchunk->setState(SubchunkState::MeshReadyNotUploaded);
-            }
+            // Will need to revisit another frame when neighbors are generated
+            subchunksStillWaiting.push_back({key.x, key.y, key.z});
+            continue;
         }
+
+        subchunk->setState(SubchunkState::MeshQueued);
+
+        if constexpr (debugEnabled) {
+            std::cout << "Generating meshes for subchunk '" << chunk->getIndexX() << ", " << key.y << ", " << chunk->getIndexZ() << "'" << std::endl;
+        }
+
+        // Generate the mesh for the subchunk
+        SubchunkMeshGenerationData meshData;
+        meshData.x = chunk->getIndexX() * CHUNK_SIZE;
+        meshData.y = key.y * CHUNK_SIZE;
+        meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
+        meshData.center = subchunk->blockIds;
+        meshData.up = key.y == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[key.y + 1]->blockIds;
+        meshData.down = key.y == 0                     ? nullptr : chunk->getSubchunks()[key.y - 1]->blockIds;
+        meshData.left = westChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.right = eastChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.front = southChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.back = northChunkIt->second->getSubchunks()[key.y]->blockIds;
+        subchunk->meshData = generateMesh(meshData);
+
+        subchunk->setState(SubchunkState::MeshReadyNotUploaded);
     }
+
+    // Re-queue subchunks that are still waiting for neighbors
+    subchunksToMesh.swap(subchunksStillWaiting);
 }
 
-void World::queueMeshGenJobs()
-{
+void World::queueMeshGenJobs() {
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
         currentLoadPosition.x,
         currentLoadPosition.y,
         currentLoadPosition.z
     );
-    // This ignores the chunks that are loaded, but outside the render distance
-    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
-    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
-    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
-    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
-    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
-        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
-            uint64_t key = packChunkIndex(x, z);
-            auto chunkIt = loadedChunks.find (key);
+    int loadDistance = chunkRenderDistance;
+    int chunkLowerBoundX = currentCentralChunkIndices[0] - loadDistance;
+    int chunkUpperBoundX = currentCentralChunkIndices[0] + loadDistance;
+    int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
+    int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
+    std::vector<glm::ivec3> subchunksStillWaiting;
+    subchunksStillWaiting.reserve(subchunksToMesh.size());
+    for (auto key : subchunksToMesh) {
+        int32_t x = key.x;
+        int32_t z = key.z;
+        uint64_t packedKey = packChunkIndex(x, z);
+        auto chunkIt = loadedChunks.find (packedKey);
 
-            // Ensure chunk exists
-            if (chunkIt == loadedChunks.end())
-                continue;
-            auto& chunk = chunkIt->second;
+        // Ensure chunk exists (skip if not loaded anymore)
+        if (chunkIt == loadedChunks.end())
+            continue;
+        auto& chunk = chunkIt->second;
 
-            // Ensure the chunk is ready for mesh generation
-            if (chunk->getState() != ChunkState::Ready)
-                continue;
-
-            // Ensure chunk needs a new mesh
-            if (!chunk->hasSubchunksThatNeedMeshGeneration())
-                continue;
-
-            // Ensure that neighboring meshes have their terrain generated
-            // This is needed so that we can eliminate unneeded faces at chunk boundaries
-            // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
-            auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
-            bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
-            auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
-            bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
-            auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
-            bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
-            auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
-            bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
-            if (!isNorthGenerated
-                || !isEastGenerated
-                || !isSouthGenerated
-                || !isWestGenerated) {
-                if constexpr (debugEnabled) {
-                    std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
-                }
-                continue;
-            }
-
-            for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
-                auto &subchunk = chunk->getSubchunks()[i];
-                // Ensure the subchunk exists and needs a mesh
-                if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr) {
-                    continue;
-                }
-
-                if constexpr (debugEnabled) {
-                    std::cout << "Queuing mesh gen job for subchunk '" << chunk->getIndexX() << ", " << i << ", " << chunk->getIndexZ() << "'" << std::endl;
-                }
-
-                // Queue the mesh generation job for the subchunk
-                SubchunkMeshGenerationData meshData;
-                meshData.x = chunk->getIndexX() * CHUNK_SIZE;
-                meshData.y = i * CHUNK_SIZE;
-                meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
-                meshData.center = subchunk->blockIds;
-                meshData.up = i == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[i + 1]->blockIds;
-                meshData.down = i == 0                     ? nullptr : chunk->getSubchunks()[i - 1]->blockIds;
-                meshData.left = westChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.right = eastChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.front = southChunkIt->second->getSubchunks()[i]->blockIds;
-                meshData.back = northChunkIt->second->getSubchunks()[i]->blockIds;
-                workerPool.enqueue([this, meshData = std::move(meshData), chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ(), i]() {
-                    auto subchunkMesh = generateMesh(meshData);
-                    meshGenerationResultQueue.push({chunkIndexX, i, chunkIndexZ, std::move(subchunkMesh)});
-                });
-
-                subchunk->setState(SubchunkState::MeshQueued);
-            }
+        // Ensure chunk is within render distance
+        // This check guards against loaded chunks outside of the render distance
+        // This skips the expensive neighbor checks since we know the outer ring will not be rendered anyway
+        int chunkIndexX = key.x;
+        int chunkIndexZ = key.z;
+        bool isWithinBoundsX = chunkLowerBoundX <= chunkIndexX &&
+            chunkIndexX <= chunkUpperBoundX;
+        bool isWithinBoundsZ = chunkLowerBoundZ <= chunkIndexZ &&
+            chunkIndexZ <= chunkUpperBoundZ;
+        if (!isWithinBoundsX || !isWithinBoundsZ) {
+            subchunksStillWaiting.push_back(key);
+            continue;
         }
+
+        // Ensure the chunk is still ready for mesh generation
+        if (chunk->getState() != ChunkState::Ready)
+            continue;
+
+        auto &subchunk = chunk->getSubchunks()[key.y];
+        // Ensure the subchunk exists and needs a mesh
+        if (!subchunk || subchunk->getState() != SubchunkState::NoMesh || subchunk->blockIds == nullptr)
+            continue;
+
+        // Ensure that neighboring meshes have their terrain generated
+        // This is needed so that we can eliminate unneeded faces at chunk boundaries
+        // This can happen if neighboring chunks are still being generated (like in the case where we do one chunk per frame)
+        auto northChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() - 1));
+        bool isNorthGenerated = northChunkIt != loadedChunks.end() && northChunkIt->second->getState() == ChunkState::Ready;
+        auto eastChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() + 1, chunk->getIndexZ()));
+        bool isEastGenerated = eastChunkIt != loadedChunks.end() && eastChunkIt->second->getState() == ChunkState::Ready;
+        auto southChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX(), chunk->getIndexZ() + 1));
+        bool isSouthGenerated = southChunkIt != loadedChunks.end() && southChunkIt->second->getState() == ChunkState::Ready;
+        auto westChunkIt = loadedChunks.find(packChunkIndex(chunk->getIndexX() - 1, chunk->getIndexZ()));
+        bool isWestGenerated = westChunkIt != loadedChunks.end() && westChunkIt->second->getState() == ChunkState::Ready;
+        if (!isNorthGenerated
+            || !isEastGenerated
+            || !isSouthGenerated
+            || !isWestGenerated) {
+            if constexpr (debugEnabled) {
+                std::cout << "Skipping mesh generation for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "' because neighboring chunks are not generated." << std::endl;
+            }
+            // Will need to revisit another frame when neighbors are generated
+            subchunksStillWaiting.push_back({key.x, key.y, key.z});
+            continue;
+        }
+
+        if constexpr (debugEnabled) {
+            std::cout << "Queuing mesh gen job for subchunk '" << chunk->getIndexX() << ", " << key.y << ", " << chunk->getIndexZ() << "'" << std::endl;
+        }
+
+        // Queue the mesh generation job for the subchunk
+        SubchunkMeshGenerationData meshData;
+        meshData.x = chunk->getIndexX() * CHUNK_SIZE;
+        meshData.y = key.y * CHUNK_SIZE;
+        meshData.z = chunk->getIndexZ() * CHUNK_SIZE;
+        meshData.center = subchunk->blockIds;
+        meshData.up = key.y == SUBCHUNKS_PER_CHUNK - 1 ? nullptr : chunk->getSubchunks()[key.y + 1]->blockIds;
+        meshData.down = key.y == 0                     ? nullptr : chunk->getSubchunks()[key.y - 1]->blockIds;
+        meshData.left = westChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.right = eastChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.front = southChunkIt->second->getSubchunks()[key.y]->blockIds;
+        meshData.back = northChunkIt->second->getSubchunks()[key.y]->blockIds;
+        workerPool.enqueue([this, meshData = std::move(meshData), chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ(), key]() {
+            auto subchunkMesh = generateMesh(meshData);
+            meshGenerationResultQueue.push({chunkIndexX, key.y, chunkIndexZ, std::move(subchunkMesh)});
+        });
+
+        subchunk->setState(SubchunkState::MeshQueued);
     }
+
+    // Re-queue subchunks that are still waiting for neighbors
+    subchunksToMesh.swap(subchunksStillWaiting);
 }
 
 

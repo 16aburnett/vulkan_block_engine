@@ -67,6 +67,13 @@ private:
     // Maps chunk positions to their corresponding chunks
     // Chunk positions are packed into a 64-bit integer key
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> loadedChunks;
+    // Subchunks that need to be meshed in the current frame
+    // This is used to avoid needing to search through all subchunks to find which ones need meshing
+    std::vector<glm::ivec3> subchunksToMesh;
+    std::vector<glm::ivec3> subchunksStillWaiting; // temp buffer
+    // Subchunks that need to be uploaded in the current frame
+    // This is used to avoid needing to search through all subchunks to find which ones need uploading
+    std::vector<glm::ivec3> subchunksToUpload;
     // Subchunks that need to be drawn in the current frame
     // This is faster to iterate through than the unordered_map which contains empty subchunks
     std::vector<Subchunk*> subchunksToDraw;
@@ -77,7 +84,7 @@ private:
     int pregenChunkDistance = 1;
     // The distance (in chunks) to pre-generate around the player before normal rendering
     // chunks = (2r + 1) * (2r + 1) in the XZ plane
-    int chunkRenderDistance = 15;
+    int chunkRenderDistance = 25;
     float chunkGenerationDelay = 0.0f;
     float lastChunkGenerationTime = 0.0f;
     bool shouldLoadFollowPlayer = true;
