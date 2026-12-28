@@ -19,18 +19,24 @@ struct SubchunkMeshGenerationData {
     std::shared_ptr<const SubchunkData> back;   // x    , y    , z - 1
 };
 
-struct SubchunkMesh {
-    std::vector<SubchunkVertex> vertices;
+template<typename VertexType>
+struct MeshData {
+    std::vector<VertexType> vertices;
     std::vector<uint32_t> indices;
+};
+
+struct SubchunkMeshData {
+    MeshData<SubchunkVertex> solidMesh;
+    MeshData<SubchunkWaterVertex> waterMesh;
 };
 
 struct MeshGenerationResult {
     int32_t chunkIndexX;
     int32_t subchunkIndex ;
     int32_t chunkIndexZ;
-    SubchunkMesh mesh;
+    SubchunkMeshData mesh;
 };
 
-SubchunkMesh generateMesh(const SubchunkMeshGenerationData& meshData);
+SubchunkMeshData generateMesh(const SubchunkMeshGenerationData& meshData);
 
 } // namespace vox

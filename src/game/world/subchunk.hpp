@@ -6,6 +6,7 @@
 #include "../../engine/vox_texture.hpp"
 #include "../vox_game_object.hpp"
 #include "../frame_info.hpp"
+#include "mesh_buffers.hpp"
 #include "mesh_generation.hpp"
 #include "subchunk_data.hpp"
 #include "subchunk_vertex.hpp"
@@ -45,13 +46,11 @@ public:
     void disposeMesh(uint32_t currentFrame);
 
     void update();
-    void bind(VkCommandBuffer commandBuffer);
-    void draw(VkCommandBuffer commandBuffer);
 
     void setBlockId(int localX, int localY, int localZ, BlockId blockId);
     BlockId getBlockId(int localX, int localY, int localZ);
-    uint32_t getVertexCount() const { return vertexCount; }
-    uint32_t getIndexCount() const { return indexCount; }
+    bool hasMesh() const { return state != SubchunkState::NoMesh; }
+    SubchunkDeviceBuffers& getDeviceBuffers() { return deviceBuffers; }
     SubchunkState getState() const { return state; }
     void setState(SubchunkState newState) { state = newState; }
 
@@ -70,14 +69,16 @@ public:
     // Using shared pointer as worker threads may hold a reference to the block IDs concurrently.
     // nullptr indicates that the chunk is empty (all blocks are Air) to save memory.
     std::shared_ptr<SubchunkData> blockIds = nullptr;
-    SubchunkMesh mesh;
+    SubchunkMeshData meshData;
     size_t drawListIndex = INVALID; // Index of this subchunk in the world's draw list, INVALID if not in the draw list
     // WorldSpace AABB (for frustum culling)
     glm::vec3 aabbMin;
     glm::vec3 aabbMax;
 private:
-    void createVertexBuffer(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
-    void createIndexBuffer(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
+    void createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
+    void createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
+    void createVertexBufferForWater(FrameInfo &frameInfo, const std::vector<SubchunkWaterVertex>& vertices);
+    void createIndexBufferForWater(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
 
     VoxDevice& device;
     // Save a reference to the world this subchunk belongs to
@@ -87,12 +88,7 @@ private:
     // Mesh-related resources
     SubchunkState state = SubchunkState::NoMesh;
     // Device buffers
-    std::unique_ptr<VoxBuffer> vertexBuffer;
-    std::unique_ptr<VoxBuffer> indexBuffer;
-    uint32_t vertexCount = 0;
-    // FIXME: We really probably dont need hasIndexBuffer, we will always have an index buffer
-    bool hasIndexBuffer{false};
-    uint32_t indexCount = 0;
+    SubchunkDeviceBuffers deviceBuffers;
 };
 
 } // namespace vox

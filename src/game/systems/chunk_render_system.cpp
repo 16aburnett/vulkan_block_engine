@@ -124,7 +124,10 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
 
         // Skip subchunks that have no geometry (vertex count is 0)
         // This should not happen
-        if (subchunk->getVertexCount() == 0) continue;
+        if (!subchunk->hasMesh()) continue;
+
+        // Skip subchunks that dont have solid block meshes (happens if the subchunk only contains water or another non-solid block type)
+        if (!subchunk->getDeviceBuffers().solidBlock.vertexBuffer) continue;
 
         // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
         bool insideFrustum = true;
@@ -157,8 +160,16 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
             sizeof(SimplePushConstantData),
             &push
         );
-        subchunk->bind(frameInfo.commandBuffer);
-        subchunk->draw(frameInfo.commandBuffer);
+        
+        // Bind the subchunk's vertex and index buffers before drawing
+        SubchunkDeviceBuffers& deviceBuffers = subchunk->getDeviceBuffers();
+        VkBuffer buffers[] = {deviceBuffers.solidBlock.vertexBuffer->getBuffer()};
+        VkDeviceSize offsets[] = {0};
+        vkCmdBindVertexBuffers(frameInfo.commandBuffer, 0, 1, buffers, offsets);
+        vkCmdBindIndexBuffer(frameInfo.commandBuffer, deviceBuffers.solidBlock.indexBuffer->getBuffer(), 0, VK_INDEX_TYPE_UINT32);
+
+        // Draw the subchunk
+        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceBuffers.solidBlock.indexCount, 1, 0, 0, 0);
     }
 }
 

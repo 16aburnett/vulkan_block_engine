@@ -319,7 +319,7 @@ void World::generateMeshesForChunksThatNeedIt ()
                 meshData.right = eastChunkIt->second->getSubchunks()[i]->blockIds;
                 meshData.front = southChunkIt->second->getSubchunks()[i]->blockIds;
                 meshData.back = northChunkIt->second->getSubchunks()[i]->blockIds;
-                subchunk->mesh = generateMesh(meshData);
+                subchunk->meshData = generateMesh(meshData);
 
                 subchunk->setState(SubchunkState::MeshReadyNotUploaded);
             }
@@ -443,7 +443,7 @@ void World::applyMeshGenResults()
         }
 
         auto& chunk = chunkIt->second;
-        subchunk->mesh = std::move(result.mesh);
+        subchunk->meshData = std::move(result.mesh);
 
         subchunk->setState(SubchunkState::MeshReadyNotUploaded);
     }

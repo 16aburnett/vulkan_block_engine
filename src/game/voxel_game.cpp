@@ -5,6 +5,7 @@
 #include "systems/textured_render_system.hpp"
 #include "systems/chunk_render_system.hpp"
 #include "systems/debug_render_system.hpp"
+#include "systems/water_render_system.hpp"
 #include "keyboard_movement_controller.hpp"
 #include "../engine/vox_buffer.hpp"
 #include "../engine/vox_texture.hpp"
@@ -85,6 +86,7 @@ void VoxelGame::run() {
     PointLightSystem pointLightSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout()};
     TexturedRenderSystem texturedRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
     ChunkRenderSystem chunkRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
+    WaterRenderSystem waterRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
     DebugRenderSystem debugRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout()};
     
     // Setup camera and viewer object
@@ -166,6 +168,7 @@ void VoxelGame::run() {
             simpleRenderSystem.renderGameObjects(frameInfo);
             texturedRenderSystem.renderGameObjects(frameInfo);
             chunkRenderSystem.renderWorld(frameInfo, *world, debugRenderSystem);
+            waterRenderSystem.renderWorld(frameInfo, *world, debugRenderSystem);
             debugRenderSystem.render(frameInfo);
             // point light is transparent so render it after the opaque objects
             pointLightSystem.render(frameInfo);

@@ -28,4 +28,12 @@ struct SubchunkVertex {
     static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
 }; // Total: 36 bytes per vertex
 
+/// Vertex structure for water meshes
+struct SubchunkWaterVertex {
+    glm::vec3 position;
+    glm::vec3 normal;
+    static std::vector<VkVertexInputBindingDescription> getBindingDescriptions();
+    static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
+};
+
 } // namespace vox
