@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <print>
 
 namespace vox {
 
@@ -50,24 +51,54 @@ uint64_t World::packChunkIndex (int32_t i, int32_t k) {
 
 void World::pregenerateChunks () {
     std::cout << "Pre-generating World..." << std::endl;
+    Timer timer;
+    timer.start();
+
+    // Switch to pre-generate render distance
+    int chunkRenderDistance_ = chunkRenderDistance;
+    chunkRenderDistance = pregenChunkDistance;
+
     // Unload chunks that are outside the render distance
+    Timer timerUnload;
+    timerUnload.start();
     unloadChunksOutsideRenderDistance (0);
+    timerUnload.stop();
 
     // Load chunks that are within the render distance
+    Timer timerLoad;
+    timerLoad.start();
     loadChunksInRenderDistance ();
+    timerLoad.stop();
 
     // Generate terrain for all empty loaded chunks
     // FIXME: Use worker pool to generate terrain asynchronously and in parallel
+    Timer timerGenerate;
+    timerGenerate.start();
     generateTerrainForEmptyChunks (true);
+    timerGenerate.stop();
 
     // Update the meshes of any chunk that changed
     // FIXME: Use worker pool to generate meshes asynchronously and in parallel
+    Timer timerMesh;
+    timerMesh.start();
     generateMeshesForChunksThatNeedIt ();
+    timerMesh.stop();
 
     // FIXME: We need frameinfo but that doesnt exist at this point
     // uploadMeshesForChunksThatNeedIt ();
 
     std::cout << "Finished pre-generating world" << std::endl;
+    timer.stop();
+    std::cout << "Pre-generation took " << timer.getMilliseconds() << " ms" << std::endl;
+    std::println("   {:<16} {:>10} {:>8}", "Stage", "Time (ms)", "% Total");
+    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Unload", timerUnload.getMilliseconds(), (timerUnload.getMilliseconds() / timer.getMilliseconds()) * 100);
+    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Load", timerLoad.getMilliseconds(), (timerLoad.getMilliseconds() / timer.getMilliseconds()) * 100);
+    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Generate", timerGenerate.getMilliseconds(), (timerGenerate.getMilliseconds() / timer.getMilliseconds()) * 100);
+    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Mesh", timerMesh.getMilliseconds(), (timerMesh.getMilliseconds() / timer.getMilliseconds()) * 100);
+    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Total", timer.getMilliseconds(), 100.0);
+
+    // Restore the original render distance
+    chunkRenderDistance = chunkRenderDistance_;
 }
 
 void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)

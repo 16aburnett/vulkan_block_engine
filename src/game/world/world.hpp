@@ -74,6 +74,9 @@ private:
 
     // Terrain generation
     std::unique_ptr<TerrainGenerator> terrainGenerator;
+    int pregenChunkDistance = 1;
+    // The distance (in chunks) to pre-generate around the player before normal rendering
+    // chunks = (2r + 1) * (2r + 1) in the XZ plane
     int chunkRenderDistance = 15;
     float chunkGenerationDelay = 0.0f;
     float lastChunkGenerationTime = 0.0f;

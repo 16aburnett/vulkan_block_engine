@@ -2,7 +2,6 @@
 
 #include "../buffer_deletion_queue.hpp"
 #include "block_id.hpp"
-#include "../../engine/vox_buffer.hpp"
 #include "../../engine/vox_texture.hpp"
 #include "../vox_game_object.hpp"
 #include "../frame_info.hpp"
