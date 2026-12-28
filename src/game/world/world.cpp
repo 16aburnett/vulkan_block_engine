@@ -357,6 +357,9 @@ void World::generateMeshesForChunksThatNeedIt () {
         subchunk->meshData = generateMesh(meshData);
 
         subchunk->setState(SubchunkState::MeshReadyNotUploaded);
+
+        // Mark the subchunk as ready to be uploaded in the next frame
+        subchunksToUpload.push_back({chunk->getIndexX(), key.y, chunk->getIndexZ()});
     }
 
     // Re-queue subchunks that are still waiting for neighbors
@@ -374,7 +377,7 @@ void World::queueMeshGenJobs() {
     int chunkUpperBoundX = currentCentralChunkIndices[0] + loadDistance;
     int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
     int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
-    std::vector<glm::ivec3> subchunksStillWaiting;
+    subchunksStillWaiting.clear();
     subchunksStillWaiting.reserve(subchunksToMesh.size());
     for (auto key : subchunksToMesh) {
         int32_t x = key.x;
@@ -495,6 +498,9 @@ void World::applyMeshGenResults()
         subchunk->meshData = std::move(result.mesh);
 
         subchunk->setState(SubchunkState::MeshReadyNotUploaded);
+
+        // Mark the subchunk as ready to be uploaded in the next frame
+        subchunksToUpload.push_back(glm::ivec3(result.chunkIndexX, result.subchunkIndex, result.chunkIndexZ));
     }
 }
 
@@ -504,32 +510,99 @@ void World::uploadMeshesForChunksThatNeedIt (FrameInfo &frameInfo) {
         currentLoadPosition.y,
         currentLoadPosition.z
     );
-    // This ignores the chunks that are loaded, but outside the render distance
-    int32_t chunkLowerBoundX = currentCentralChunkIndices[0] - chunkRenderDistance;
-    int32_t chunkUpperBoundX = currentCentralChunkIndices[0] + chunkRenderDistance;
-    int32_t chunkLowerBoundZ = currentCentralChunkIndices[2] - chunkRenderDistance;
-    int32_t chunkUpperBoundZ = currentCentralChunkIndices[2] + chunkRenderDistance;
-    for (int32_t x = chunkLowerBoundX; x <= chunkUpperBoundX; ++x) {
-        for (int32_t z = chunkLowerBoundZ; z <= chunkUpperBoundZ; ++z) {
-            if (frameInfo.bufferUploadsLeftForFrame <= 0) {
-                break; // Stop uploading if we've reached the limit for this frame
-            }
-            uint64_t key = packChunkIndex(x, z);
-
-            // ensure chunk exists
-            // this really should not happen, but check
-            if (!this->loadedChunks.contains (key))
-                continue;
-
-            auto& chunk = this->loadedChunks.at (key);
-
-            // Ensure chunk needs a new mesh
-            if (!chunk->hasSubchunksThatNeedToUploadMesh())
-                continue;
-
-            chunk->uploadMeshes(frameInfo);
+    int loadDistance = chunkRenderDistance;
+    int chunkLowerBoundX = currentCentralChunkIndices[0] - loadDistance;
+    int chunkUpperBoundX = currentCentralChunkIndices[0] + loadDistance;
+    int chunkLowerBoundZ = currentCentralChunkIndices[2] - loadDistance;
+    int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
+    subchunksStillWaiting.clear();
+    subchunksStillWaiting.reserve(subchunksToUpload.size());
+    for (size_t i = 0; i < subchunksToUpload.size(); i++) {
+        auto& key = subchunksToUpload[i];
+        if (frameInfo.bufferUploadsLeftForFrame <= 0)
+        {
+            // Requeue the remaining subchunks since we dont want to lose them
+            subchunksStillWaiting.insert(
+                subchunksStillWaiting.end(),
+                subchunksToUpload.begin() + i,
+                subchunksToUpload.end()
+            );
+            break;
         }
+
+        int32_t x = key.x;
+        int32_t z = key.z;
+        uint64_t packedKey = packChunkIndex(x, z);
+        auto chunkIt = loadedChunks.find (packedKey);
+
+        // Ensure chunk exists (skip if not loaded anymore)
+        if (chunkIt == loadedChunks.end())
+            continue;
+        auto& chunk = chunkIt->second;
+
+        // Ensure chunk is still within render distance
+        // This check guards against loaded chunks outside of the render distance
+        int chunkIndexX = key.x;
+        int chunkIndexZ = key.z;
+        bool isWithinBoundsX = chunkLowerBoundX <= chunkIndexX &&
+            chunkIndexX <= chunkUpperBoundX;
+        bool isWithinBoundsZ = chunkLowerBoundZ <= chunkIndexZ &&
+            chunkIndexZ <= chunkUpperBoundZ;
+        if (!isWithinBoundsX || !isWithinBoundsZ) {
+            subchunksStillWaiting.push_back(key);
+            continue;
+        }
+
+        // Ensure the chunk is still ready for mesh generation
+        // Could happen if chunk unloads and reloads and is not yet ready for mesh upload
+        if (chunk->getState() != ChunkState::Ready)
+            continue;
+
+        auto &subchunk = chunk->getSubchunks()[key.y];
+        // Ensure the subchunk exists and needs an upload
+        if (!subchunk || subchunk->getState() != SubchunkState::MeshReadyNotUploaded || subchunk->blockIds == nullptr)
+            continue;
+
+        // Ensure there is something to upload (either solid or water mesh)
+        // This shouldnt be the case if the mesh is to be uploaded
+        if (subchunk->meshData.solidMesh.vertices.empty() && subchunk->meshData.waterMesh.vertices.empty())
+            continue;
+
+        if constexpr (debugEnabled) {
+            std::cout << "Uploading subchunk mesh '"
+                      << subchunk->chunkIndexX << ", "
+                      << subchunk->subchunkIndexY << ", "
+                      << subchunk->chunkIndexZ
+                      << "' (Solid: " << subchunk->meshData.solidMesh.vertices.size()
+                      << " vertices, " << subchunk->meshData.solidMesh.indices.size()
+                      << " indices, Water: " << subchunk->meshData.waterMesh.vertices.size()
+                      << " vertices, " << subchunk->meshData.waterMesh.indices.size()
+                      << " indices)" << std::endl;
+        }
+
+        // Migrate the generated vertices and indices to GPU buffers
+        if (!subchunk->meshData.solidMesh.vertices.empty()) {
+            subchunk->createVertexBufferForSolidBlocks(frameInfo, subchunk->meshData.solidMesh.vertices);
+            subchunk->createIndexBufferForSolidBlocks(frameInfo, subchunk->meshData.solidMesh.indices);
+        }
+        if (!subchunk->meshData.waterMesh.vertices.empty()) {
+            subchunk->createVertexBufferForWater(frameInfo, subchunk->meshData.waterMesh.vertices);
+            subchunk->createIndexBufferForWater(frameInfo, subchunk->meshData.waterMesh.indices);
+        }
+
+        // Only decrement once per subchunk, not per mesh
+        frameInfo.bufferUploadsLeftForFrame--;
+
+        // Even though the upload is async, we consider the subchunk ready immediately after issuing the upload commands.
+        // The GPU will wait for these to finish
+        subchunk->setState(SubchunkState::Ready);
+
+        // Add to draw list so the world knows to start drawing this subchunk in this frame
+        addToDrawList(subchunk.get());
     }
+
+    // Re-queue subchunks that are still waiting
+    subchunksToUpload.swap(subchunksStillWaiting);
 }
 
 void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {

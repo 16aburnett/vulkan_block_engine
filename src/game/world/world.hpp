@@ -70,10 +70,11 @@ private:
     // Subchunks that need to be meshed in the current frame
     // This is used to avoid needing to search through all subchunks to find which ones need meshing
     std::vector<glm::ivec3> subchunksToMesh;
-    std::vector<glm::ivec3> subchunksStillWaiting; // temp buffer
     // Subchunks that need to be uploaded in the current frame
     // This is used to avoid needing to search through all subchunks to find which ones need uploading
     std::vector<glm::ivec3> subchunksToUpload;
+    // Temp local buffer (allocated as a member viable to avoid alloc during frame updates)
+    std::vector<glm::ivec3> subchunksStillWaiting;
     // Subchunks that need to be drawn in the current frame
     // This is faster to iterate through than the unordered_map which contains empty subchunks
     std::vector<Subchunk*> subchunksToDraw;

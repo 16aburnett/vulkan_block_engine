@@ -37,7 +37,6 @@ public:
     void initializeSubchunks();
     bool hasSubchunksThatNeedMeshGeneration() const;
     bool hasSubchunksThatNeedToUploadMesh() const;
-    void uploadMeshes(FrameInfo &frameInfo);
     void disposeMeshes(uint32_t currentFrame);
     void update();
 

@@ -16,41 +16,6 @@ Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchun
 
 Subchunk::~Subchunk() = default;
 
-void Subchunk::uploadMesh(FrameInfo &frameInfo) {
-    if (state != SubchunkState::MeshReadyNotUploaded)
-        return;
-
-    // Ensure there is something to upload (either solid or water mesh)
-    // This shouldnt be the case if the mesh is to be uploaded
-    if (meshData.solidMesh.vertices.empty() && meshData.waterMesh.vertices.empty())
-        return;
-
-    if constexpr (debugEnabled) {
-        std::cout << "Uploading subchunk mesh '" << chunkIndexX << ", " << subchunkIndexY << ", " << chunkIndexZ << "' (" << meshData.solidMesh.vertices.size() << " vertices, " << meshData.solidMesh.indices.size() << " indices)" << std::endl;
-    }
-
-    // Migrate the generated vertices and indices to GPU buffers
-    if (!meshData.solidMesh.vertices.empty()) {
-        createVertexBufferForSolidBlocks(frameInfo, meshData.solidMesh.vertices);
-        createIndexBufferForSolidBlocks(frameInfo, meshData.solidMesh.indices);
-    }
-    if (!meshData.waterMesh.vertices.empty()) {
-        createVertexBufferForWater(frameInfo, meshData.waterMesh.vertices);
-        createIndexBufferForWater(frameInfo, meshData.waterMesh.indices);
-    }
-
-    // Only decrement once per subchunk upload
-    if (frameInfo.bufferUploadsLeftForFrame > 0) {
-        frameInfo.bufferUploadsLeftForFrame--;
-    }
-
-    // Even though the upload is async, we consider the subchunk ready immediately after issuing the upload commands.
-    state = SubchunkState::Ready;
-
-    // Add to draw list so the world knows to start drawing this subchunk in this frame
-    world.addToDrawList(this);
-}
-
 void Subchunk::disposeMesh(uint32_t currentFrame) {
     // Add to the deletion queue so these will be properly disposed of when it is safe to do so.
     if (deviceBuffers.solidBlock.vertexBuffer)

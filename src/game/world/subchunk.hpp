@@ -41,7 +41,6 @@ public:
     Subchunk(const Subchunk&) = delete;
     Subchunk& operator=(const Subchunk&) = delete;
 
-    void uploadMesh(FrameInfo &frameInfo);
     void disposeMesh(uint32_t currentFrame);
 
     void update();
@@ -52,6 +51,10 @@ public:
     SubchunkDeviceBuffers& getDeviceBuffers() { return deviceBuffers; }
     SubchunkState getState() const { return state; }
     void setState(SubchunkState newState) { state = newState; }
+    void createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
+    void createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
+    void createVertexBufferForWater(FrameInfo &frameInfo, const std::vector<SubchunkWaterVertex>& vertices);
+    void createIndexBufferForWater(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
 
     TransformComponent transform{};
     // The texture atlas
@@ -74,11 +77,6 @@ public:
     glm::vec3 aabbMin;
     glm::vec3 aabbMax;
 private:
-    void createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
-    void createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
-    void createVertexBufferForWater(FrameInfo &frameInfo, const std::vector<SubchunkWaterVertex>& vertices);
-    void createIndexBufferForWater(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
-
     VoxDevice& device;
     // Save a reference to the world this subchunk belongs to
     World& world;
