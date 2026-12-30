@@ -2,6 +2,8 @@
 
 #include "vox_window.hpp"
 
+#include "VMA/vk_mem_alloc.h"
+
 // std lib headers
 #include <vector>
 
@@ -44,6 +46,7 @@ class VoxDevice {
   VkQueue graphicsQueue() { return graphicsQueue_; }
   VkQueue presentQueue() { return presentQueue_; }
   float getTimestampPeriod () { return properties.limits.timestampPeriod; };
+  VmaAllocator getAllocator() { return allocator; }
 
   SwapChainSupportDetails getSwapChainSupport() { return querySwapChainSupport(physicalDevice); }
   uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
@@ -108,6 +111,8 @@ class VoxDevice {
   VkSurfaceKHR surface_;
   VkQueue graphicsQueue_;
   VkQueue presentQueue_;
+
+  VmaAllocator allocator;
 
   const std::vector<const char *> validationLayers = {"VK_LAYER_KHRONOS_validation"};
   const std::vector<const char *> deviceExtensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};

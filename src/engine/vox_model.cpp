@@ -47,7 +47,8 @@ void VoxModel::createVertexBuffer(const std::vector<Vertex>& vertices) {
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     };
     stagingBuffer.map();
     stagingBuffer.writeToBuffer((void*)vertices.data());
@@ -58,7 +59,7 @@ void VoxModel::createVertexBuffer(const std::vector<Vertex>& vertices) {
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.copyBuffer(stagingBuffer.getBuffer(), vertexBuffer->getBuffer(), bufferSize);
@@ -85,7 +86,8 @@ void VoxModel::createIndexBuffer(const std::vector<uint32_t>& indices) {
         indexSize,
         indexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     };
     stagingBuffer.map();
     stagingBuffer.writeToBuffer((void*)indices.data());
@@ -97,7 +99,7 @@ void VoxModel::createIndexBuffer(const std::vector<uint32_t>& indices) {
         indexCount,
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         // Using DEVICE-ONLY memory
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.copyBuffer(stagingBuffer.getBuffer(), indexBuffer->getBuffer(), bufferSize);

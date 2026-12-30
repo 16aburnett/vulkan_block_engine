@@ -15,9 +15,15 @@ find_package(glm CONFIG REQUIRED)
 add_library(tinyobjloader INTERFACE)
 # marked SYSTEM to suppress warnings from this third-party header
 target_include_directories(tinyobjloader SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/external/tinyobjloader")
+
 # stb_image: For loading images/textures
 add_library(stb_image INTERFACE)
 target_include_directories(stb_image SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/external/stb_image")
+
+# Vulkan Memory Allocator: For efficient Vulkan memory management
+# From: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+add_library(VMA INTERFACE)
+target_include_directories(VMA SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/external/VulkanMemoryAllocator")
 
 # ---- Main source code ----
 

@@ -54,9 +54,19 @@ VoxDevice::VoxDevice(VoxWindow &window) : window{window} {
   pickPhysicalDevice();
   createLogicalDevice();
   createCommandPool();
+
+  VmaAllocatorCreateInfo allocatorInfo = {};
+  allocatorInfo.physicalDevice = physicalDevice;
+  allocatorInfo.device = device_;
+  allocatorInfo.instance = instance;
+  if (vmaCreateAllocator(&allocatorInfo, &allocator) != VK_SUCCESS) {
+    throw std::runtime_error("failed to create VMA allocator!");
+  }
 }
 
 VoxDevice::~VoxDevice() {
+  vmaDestroyAllocator(allocator);
+
   vkDestroyCommandPool(device_, commandPool, nullptr);
   vkDestroyDevice(device_, nullptr);
 

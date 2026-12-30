@@ -21,7 +21,8 @@ VoxTexture::VoxTexture(VoxDevice& device, const unsigned char* pixels, int width
         pixelSize,
         pixelCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     };
     stagingBuffer.map();
     stagingBuffer.writeToBuffer((void*)pixels);

@@ -9,6 +9,11 @@ Following tutorial from: https://www.youtube.com/watch?v=lr93-_cC8v4&list=PL8327
 - better storage on the move (backpacks, what else)
 - more industrial/modern than minecraft (cars, planes, boats)
 - cities
+- 1/8 voxel size vs minecraft (1/2 length for each axis x,y,z)
+    - this gives way more freedom in how you can style builds
+    - 1 block inclines can be walk-able instead of needing to jump up blocks all the time
+    - terrain can look just a tad bit less blocky
+    - we should hopefully have the rendering budget for this. maybe not enough to push for smaller though.
 
 # Planned file layout
 

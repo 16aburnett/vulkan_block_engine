@@ -1,6 +1,8 @@
 #pragma once
  
 #include "vox_device.hpp"
+
+#include "VMA/vk_mem_alloc.h"
  
 namespace vox {
  
@@ -11,7 +13,8 @@ class VoxBuffer {
       VkDeviceSize instanceSize,
       uint32_t instanceCount,
       VkBufferUsageFlags usageFlags,
-      VkMemoryPropertyFlags memoryPropertyFlags,
+      VmaMemoryUsage memoryUsage,
+      VmaAllocationCreateFlags allocationFlags = 0,
       VkDeviceSize minOffsetAlignment = 1);
   ~VoxBuffer();
  
@@ -37,7 +40,7 @@ class VoxBuffer {
   VkDeviceSize getInstanceSize() const { return instanceSize; }
   VkDeviceSize getAlignmentSize() const { return alignmentSize; }
   VkBufferUsageFlags getUsageFlags() const { return usageFlags; }
-  VkMemoryPropertyFlags getMemoryPropertyFlags() const { return memoryPropertyFlags; }
+  VmaMemoryUsage getMemoryUsage() const { return memoryUsage; }
   VkDeviceSize getBufferSize() const { return bufferSize; }
  
  private:
@@ -46,14 +49,14 @@ class VoxBuffer {
   VoxDevice& device;
   void* mapped = nullptr;
   VkBuffer buffer = VK_NULL_HANDLE;
-  VkDeviceMemory memory = VK_NULL_HANDLE;
+  VmaAllocation allocation = VK_NULL_HANDLE;
  
   VkDeviceSize bufferSize;
   uint32_t instanceCount;
   VkDeviceSize instanceSize;
   VkDeviceSize alignmentSize;
   VkBufferUsageFlags usageFlags;
-  VkMemoryPropertyFlags memoryPropertyFlags;
+  VmaMemoryUsage memoryUsage;
 };
  
 }  // namespace vox

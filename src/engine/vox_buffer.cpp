@@ -6,7 +6,11 @@
  */
  
 #include "vox_buffer.hpp"
- 
+
+// Including the VMA implementation here
+#define VMA_IMPLEMENTATION
+#include <VMA/vk_mem_alloc.h>
+
 // std
 #include <cassert>
 #include <cstring>
@@ -34,22 +38,29 @@ VoxBuffer::VoxBuffer(
     VkDeviceSize instanceSize,
     uint32_t instanceCount,
     VkBufferUsageFlags usageFlags,
-    VkMemoryPropertyFlags memoryPropertyFlags,
+    VmaMemoryUsage memoryUsage,
+    VmaAllocationCreateFlags allocationFlags,
     VkDeviceSize minOffsetAlignment)
     : device{device},
       instanceSize{instanceSize},
       instanceCount{instanceCount},
       usageFlags{usageFlags},
-      memoryPropertyFlags{memoryPropertyFlags} {
+      memoryUsage{memoryUsage} {
   alignmentSize = getAlignment(instanceSize, minOffsetAlignment);
   bufferSize = alignmentSize * instanceCount;
-  device.createBuffer(bufferSize, usageFlags, memoryPropertyFlags, buffer, memory);
+  VmaAllocationCreateInfo allocInfo = {};
+  allocInfo.usage = memoryUsage;
+  allocInfo.flags = allocationFlags;
+  VkBufferCreateInfo bufferInfo = {};
+  bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+  bufferInfo.size = bufferSize;
+  bufferInfo.usage = usageFlags;
+  vmaCreateBuffer(device.getAllocator(), &bufferInfo, &allocInfo, &buffer, &allocation, nullptr);
 }
  
 VoxBuffer::~VoxBuffer() {
   unmap();
-  vkDestroyBuffer(device.device(), buffer, nullptr);
-  vkFreeMemory(device.device(), memory, nullptr);
+  vmaDestroyBuffer(device.getAllocator(), buffer, allocation);
 }
  
 /**
@@ -62,8 +73,8 @@ VoxBuffer::~VoxBuffer() {
  * @return VkResult of the buffer mapping call
  */
 VkResult VoxBuffer::map(VkDeviceSize size, VkDeviceSize offset) {
-  assert(buffer && memory && "Called map on buffer before create");
-  return vkMapMemory(device.device(), memory, offset, size, 0, &mapped);
+  assert(buffer && allocation && "Called map on buffer before create");
+  return vmaMapMemory(device.getAllocator(), allocation, &mapped);
 }
  
 /**
@@ -73,7 +84,7 @@ VkResult VoxBuffer::map(VkDeviceSize size, VkDeviceSize offset) {
  */
 void VoxBuffer::unmap() {
   if (mapped) {
-    vkUnmapMemory(device.device(), memory);
+    vmaUnmapMemory(device.getAllocator(), allocation);
     mapped = nullptr;
   }
 }
@@ -111,12 +122,7 @@ void VoxBuffer::writeToBuffer(void *data, VkDeviceSize size, VkDeviceSize offset
  * @return VkResult of the flush call
  */
 VkResult VoxBuffer::flush(VkDeviceSize size, VkDeviceSize offset) {
-  VkMappedMemoryRange mappedRange = {};
-  mappedRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-  mappedRange.memory = memory;
-  mappedRange.offset = offset;
-  mappedRange.size = size;
-  return vkFlushMappedMemoryRanges(device.device(), 1, &mappedRange);
+  return vmaFlushAllocation(device.getAllocator(), allocation, offset, size);
 }
  
 /**
@@ -131,12 +137,7 @@ VkResult VoxBuffer::flush(VkDeviceSize size, VkDeviceSize offset) {
  * @return VkResult of the invalidate call
  */
 VkResult VoxBuffer::invalidate(VkDeviceSize size, VkDeviceSize offset) {
-  VkMappedMemoryRange mappedRange = {};
-  mappedRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-  mappedRange.memory = memory;
-  mappedRange.offset = offset;
-  mappedRange.size = size;
-  return vkInvalidateMappedMemoryRanges(device.device(), 1, &mappedRange);
+  return vmaInvalidateAllocation(device.getAllocator(), allocation, offset, size);
 }
  
 /**

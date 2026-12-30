@@ -35,7 +35,8 @@ DebugRenderSystem::DebugRenderSystem(VoxDevice& dev, VkRenderPass renderPass, Vk
             maxDebugVertices * sizeof(DebugVertex),
             1,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+            VMA_MEMORY_USAGE_AUTO,
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
         );
         // Keep the buffer mapped so we can directly write to it each frame without remapping.
         debugVertexBuffers[i]->map();

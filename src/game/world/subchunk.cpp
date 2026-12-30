@@ -3,8 +3,6 @@
 #include "block_id.hpp"
 #include "world.hpp"
 
-#include <iostream>
-
 namespace vox {
 
 Subchunk::Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
@@ -67,7 +65,8 @@ void Subchunk::createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std:
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     );
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)vertices.data());
@@ -80,7 +79,7 @@ void Subchunk::createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std:
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), deviceBuffers.solidBlock.vertexBuffer->getBuffer(), bufferSize);
@@ -110,7 +109,8 @@ void Subchunk::createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::
         indexSize,
         indexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     );
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)indices.data());
@@ -121,8 +121,7 @@ void Subchunk::createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::
         indexSize,
         indexCount,
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        // Using DEVICE-ONLY memory
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), deviceBuffers.solidBlock.indexBuffer->getBuffer(), bufferSize);
@@ -152,7 +151,8 @@ void Subchunk::createVertexBufferForWater(FrameInfo &frameInfo, const std::vecto
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     );
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)vertices.data());
@@ -165,7 +165,7 @@ void Subchunk::createVertexBufferForWater(FrameInfo &frameInfo, const std::vecto
         vertexSize,
         vertexCount,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), deviceBuffers.water.vertexBuffer->getBuffer(), bufferSize);
@@ -195,7 +195,8 @@ void Subchunk::createIndexBufferForWater(FrameInfo &frameInfo, const std::vector
         indexSize,
         indexCount,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        VMA_MEMORY_USAGE_AUTO,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
     );
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)indices.data());
@@ -207,7 +208,7 @@ void Subchunk::createIndexBufferForWater(FrameInfo &frameInfo, const std::vector
         indexCount,
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         // Using DEVICE-ONLY memory
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
     );
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(frameInfo.commandBuffer, stagingBuffer->getBuffer(), deviceBuffers.water.indexBuffer->getBuffer(), bufferSize);
