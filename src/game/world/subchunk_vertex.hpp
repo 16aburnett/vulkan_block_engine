@@ -18,6 +18,9 @@ struct SubchunkVertex {
     // FIXME: We probably dont need 2 billion textures, so we can reduce this to a smaller int type
     uint32_t textureId;    // 4 bytes (index into Texture Atlas)
 
+    // VMA needs alignment to be a power of 2, so pad out to the next power of 2
+    uint8_t padding[28];
+
     // Optimization opportunity: store normal and texture coordinates as compact IDs instead of full vectors
     // Then calculate the actual normal vector and texture coordinates in the shader using these IDs
     // uint32_t  normalId;   // 4 bytes  (0..5 for +X, -X, +Y, -Y, +Z, -Z)
@@ -26,14 +29,26 @@ struct SubchunkVertex {
 
     static std::vector<VkVertexInputBindingDescription> getBindingDescriptions();
     static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
-}; // Total: 36 bytes per vertex
+}; // Total: 64 bytes per vertex
+
+static_assert(
+    (sizeof(SubchunkVertex) & (sizeof(SubchunkVertex) - 1)) == 0,
+    "SubchunkVertex size must be a power of 2 for VMA virtual arena alignment"
+);
 
 /// Vertex structure for water meshes
 struct SubchunkWaterVertex {
     glm::vec3 position;
     glm::vec3 normal;
+    // VMA needs alignment to be a power of 2, so pad out to the next power of 2
+    uint8_t padding[8];
     static std::vector<VkVertexInputBindingDescription> getBindingDescriptions();
     static std::vector<VkVertexInputAttributeDescription> getAttributeDescriptions();
-};
+}; // Total: 32 bytes per vertex
+
+static_assert(
+    (sizeof(SubchunkWaterVertex) & (sizeof(SubchunkWaterVertex) - 1)) == 0,
+    "WaterVertex size must be a power of 2 for VMA virtual arena alignment"
+);
 
 } // namespace vox

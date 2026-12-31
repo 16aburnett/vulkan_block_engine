@@ -1,11 +1,19 @@
 #include "vox_buffer_arena.hpp"
 
+#include <cassert>
 #include <iostream>
 
 namespace vox {
 
 VoxBufferArena::VoxBufferArena(VoxDevice& device, VkDeviceSize arenaSizeBytes, VkDeviceSize elementAlignment, VkBufferUsageFlags bufferUsage, uint32_t maxFramesInFlight)
     : device(device), arenaSize(arenaSizeBytes), elementAlignment(elementAlignment) {
+    
+    // Ensure alignment is a power of 2
+    // This is a requirement for VMA virtual allocations
+    if ((elementAlignment & (elementAlignment - 1)) != 0) {
+        throw std::invalid_argument("VoxBufferArena: Element alignment must be a power of 2 (elementAlignment=" + std::to_string(elementAlignment) + ")");
+    }
+
     slicesToDelete.resize(maxFramesInFlight);
     // Create the buffer for the arena
     buffer = std::make_unique<VoxBuffer>(
@@ -39,6 +47,7 @@ VoxBufferArenaSlice VoxBufferArena::allocate(VkDeviceSize sizeBytes) {
         slice.size = 0;
         return slice;
     }
+
     VoxBufferArenaSlice slice;
     VmaVirtualAllocationCreateInfo allocCreateInfo = {};
     allocCreateInfo.size = sizeBytes;
@@ -61,6 +70,13 @@ VoxBufferArenaSlice VoxBufferArena::allocate(VkDeviceSize sizeBytes) {
         std::cout << "VoxBufferArena: Failed to allocate virtual block of size " << sizeBytes << std::endl;
         return slice;
     }
+    // Ensure the slice offset is aligned to the element alignment
+    if (slice.offset % elementAlignment != 0) {
+        throw std::runtime_error(
+            "VoxBufferArena: allocated offset is not aligned to elementAlignment"
+        );
+    }
+
     slice.size = sizeBytes;
     return slice;
 }

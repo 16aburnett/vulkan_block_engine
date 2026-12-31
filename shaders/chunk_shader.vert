@@ -27,13 +27,8 @@ layout(set = 0, binding = 0) uniform GlobalUbo {
     int numPointLights;
 } ubo;
 
-layout(push_constant) uniform PushConstants {
-    mat4 modelMatrix;
-    mat4 normalMatrix;
-} pushConstants;
-
 void main() {
-    vec4 positionWorldSpace = pushConstants.modelMatrix * vec4(position, 1.0);
+    vec4 positionWorldSpace = vec4(position, 1.0);
     gl_Position = ubo.projection * ubo.view * positionWorldSpace;
     fragPositionWorldSpace = positionWorldSpace.xyz;
     fragNormalWorldSpace = normal;

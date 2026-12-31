@@ -26,6 +26,22 @@ struct SimplePushConstantData {
 WaterRenderSystem::WaterRenderSystem(VoxDevice& dev, VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout, VkDescriptorSetLayout textureSetLayout) : device{dev} {
     createPipelineLayout(globalSetLayout, textureSetLayout);
     createPipeline(renderPass);
+
+    // Create the indirect buffer for multi-draw indirect rendering.
+    // One per frame in flight so new frame updates dont break old frames that are still being rendered.
+    for (size_t i = 0; i < VoxSwapChain::MAX_FRAMES_IN_FLIGHT; i++) {
+        indirectDrawCmdBuffers[i] = std::make_unique<VoxBuffer>(
+            device,
+            sizeof(VkDrawIndexedIndirectCommand),
+            maxIndirectDrawCommands,
+            VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+            VMA_MEMORY_USAGE_AUTO,
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT
+        );
+        // Leave the memory mapped
+        indirectDrawCmdBuffers[i]->map();
+    }
 }
 
 WaterRenderSystem::~WaterRenderSystem() {
@@ -125,6 +141,10 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         debugRenderSystem.drawFrustum(inverseViewProj, glm::vec3(1.0f, 0.0f, 0.0f));
     }
 
+    // Getting a pointer to the mapped cmd buffer memory so we can write to it
+    auto* cmds = static_cast<VkDrawIndexedIndirectCommand*>(indirectDrawCmdBuffers[frameInfo.frameIndex]->getMappedMemory());
+    uint32_t drawCount = 0;
+
     for (auto subchunk : world.getSubchunksToDraw()) {
         // Skip empty subchunks
         if (!subchunk) continue;
@@ -139,8 +159,8 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         if (!subchunk->hasMesh()) continue;
 
         // Skip subchunks that dont have water meshes
-        auto &deviceData = subchunk->getMeshDeviceData();
-        if (!deviceData.water) continue;
+        auto &waterMesh = subchunk->getMeshDeviceData().water;
+        if (!waterMesh) continue;
 
         // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
         bool insideFrustum = true;
@@ -159,34 +179,36 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         }
         if (!insideFrustum) continue;
 
-        // FIXME: Push subchunk position as constant
-        SimplePushConstantData push{};
-        // push.modelMatrix = subchunk->transform.mat4();
-        // Note: glm is automatically converting normalMatrix from mat3 to mat4 for push constant here.
-        // push.normalMatrix = subchunk->transform.normalMatrix();
-
-        vkCmdPushConstants(
-            frameInfo.commandBuffer,
-            pipelineLayout,
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-            0,
-            sizeof(SimplePushConstantData),
-            &push
-        );
-        
-        // Bind the subchunk's vertex and index buffers before drawing
-        auto vertexBuffer = world.getWaterVertexBufferArena()->getBuffer().getBuffer();
-        auto vertexOffset = deviceData.water.vertexSlice.offset;
-        auto indexBuffer = world.getSharedIndexBufferArena()->getBuffer().getBuffer();
-        auto indexOffset = deviceData.water.indexSlice.offset;
-        VkBuffer buffers[] = {vertexBuffer};
-        VkDeviceSize offsets[] = {vertexOffset};
-        vkCmdBindVertexBuffers(frameInfo.commandBuffer, 0, 1, buffers, offsets);
-        vkCmdBindIndexBuffer(frameInfo.commandBuffer, indexBuffer, indexOffset, VK_INDEX_TYPE_UINT32);
-
-        // Draw the subchunk
-        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceData.water.indexCount, 1, 0, 0, 0);
+        cmds[drawCount++] = VkDrawIndexedIndirectCommand{
+            .indexCount = waterMesh.indexCount,
+            .instanceCount = 1,
+            .firstIndex = static_cast<uint32_t>(waterMesh.indexSlice.offset / sizeof(uint32_t)),
+            .vertexOffset = static_cast<int32_t>(waterMesh.vertexSlice.offset / sizeof(SubchunkWaterVertex)),
+            .firstInstance = 0
+        };
     }
+
+    // Ensure we found something to draw
+    if (drawCount == 0) return;
+
+    // Bind the full vertex and index buffer arenas for the solid subchunks
+    auto vertexBuffer = world.getWaterVertexBufferArena()->getBuffer().getBuffer();
+    VkDeviceSize vertexOffset = 0;
+    auto indexBuffer = world.getSharedIndexBufferArena()->getBuffer().getBuffer();
+    VkDeviceSize indexOffset = 0;
+    VkBuffer buffers[] = {vertexBuffer};
+    VkDeviceSize offsets[] = {vertexOffset};
+    vkCmdBindVertexBuffers(frameInfo.commandBuffer, 0, 1, buffers, offsets);
+    vkCmdBindIndexBuffer(frameInfo.commandBuffer, indexBuffer, indexOffset, VK_INDEX_TYPE_UINT32);
+
+    // Record the indirect draw commands for the solid subchunks
+    vkCmdDrawIndexedIndirect(
+        frameInfo.commandBuffer,
+        indirectDrawCmdBuffers[frameInfo.frameIndex]->getBuffer(),
+        0,
+        drawCount,
+        sizeof(VkDrawIndexedIndirectCommand)
+    );
 }
 
 } // namespace vox

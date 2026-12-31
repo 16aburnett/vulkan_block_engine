@@ -782,14 +782,17 @@ void World::createVertexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &fram
     stagingBuffer->writeToBuffer((void*)vertices.data());
 
     // Ensure previous GPU buffer is deleted before allocating a new one
-    // FIXME: Implement this if needed
-    // if (deviceData.solid.isValid()) {
-    //     solidVertexBufferArena->deferFree(deviceData.solid.vertexSlice, frameInfo.frameIndex);
-    // }
+    auto &solidMesh = subchunk->getMeshDeviceData().solid;
+    if (solidMesh) {
+        solidVertexBufferArena->deferFree(solidMesh.vertexSlice, frameInfo.frameIndex);
+    }
 
     // Create the GPU-only buffer from the arena
-    auto &deviceData = subchunk->getMeshDeviceData();
-    deviceData.solid.vertexSlice = solidVertexBufferArena->allocate(bufferSize);
+    solidMesh.vertexSlice = solidVertexBufferArena->allocate(bufferSize);
+    // Ensure buffer created successfully
+    if (solidMesh.vertexSlice.allocation == VK_NULL_HANDLE) {
+        throw std::runtime_error("Failed to allocate vertex buffer for solid mesh");
+    }
 
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(
@@ -798,7 +801,7 @@ void World::createVertexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &fram
         solidVertexBufferArena->getBuffer().getBuffer(),
         bufferSize,
         0,
-        deviceData.solid.vertexSlice.offset
+        solidMesh.vertexSlice.offset
     );
 
     // Schedule the staging buffer for deletion after the GPU has finished using it
@@ -826,10 +829,19 @@ void World::createIndexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frame
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)indices.data());
 
+    // Ensure previous GPU buffer is deleted before allocating a new one
+    auto &solidMesh = subchunk->getMeshDeviceData().solid;
+    if (solidMesh) {
+        sharedIndexBufferArena->deferFree(solidMesh.indexSlice, frameInfo.frameIndex);
+    }
+
     // Create the GPU-only buffer from the arena
-    auto& deviceData = subchunk->getMeshDeviceData();
-    deviceData.solid.indexSlice = sharedIndexBufferArena->allocate(bufferSize);
-    deviceData.solid.indexCount = indexCount;
+    solidMesh.indexSlice = sharedIndexBufferArena->allocate(bufferSize);
+    solidMesh.indexCount = indexCount;
+    // Ensure buffer created successfully
+    if (solidMesh.indexSlice.allocation == VK_NULL_HANDLE) {
+        throw std::runtime_error("Failed to allocate index buffer for solid mesh");
+    }
 
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(
@@ -838,7 +850,7 @@ void World::createIndexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frame
         sharedIndexBufferArena->getBuffer().getBuffer(),
         bufferSize,
         0,
-        deviceData.solid.indexSlice.offset
+        solidMesh.indexSlice.offset
     );
 
     // Schedule the staging buffer for deletion after the GPU has finished using it
@@ -867,9 +879,18 @@ void World::createVertexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo)
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)vertices.data());
 
+    // Ensure previous GPU buffer is deleted before allocating a new one
+    auto &waterMesh = subchunk->getMeshDeviceData().water;
+    if (waterMesh) {
+        waterVertexBufferArena->deferFree(waterMesh.vertexSlice, frameInfo.frameIndex);
+    }
+
     // Create the GPU-only buffer from the arena
-    auto &deviceData = subchunk->getMeshDeviceData();
-    deviceData.water.vertexSlice = waterVertexBufferArena->allocate(bufferSize);
+    waterMesh.vertexSlice = waterVertexBufferArena->allocate(bufferSize);
+    // Ensure buffer created successfully
+    if (waterMesh.vertexSlice.allocation == VK_NULL_HANDLE) {
+        throw std::runtime_error("Failed to allocate vertex buffer for water mesh");
+    }
 
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(
@@ -878,7 +899,7 @@ void World::createVertexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo)
         waterVertexBufferArena->getBuffer().getBuffer(),
         bufferSize,
         0,
-        deviceData.water.vertexSlice.offset
+        waterMesh.vertexSlice.offset
     );
 
     // Schedule the staging buffer for deletion after the GPU has finished using it
@@ -906,10 +927,19 @@ void World::createIndexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo) 
     stagingBuffer->map();
     stagingBuffer->writeToBuffer((void*)indices.data());
 
+    // Ensure previous GPU buffer is deleted before allocating a new one
+    auto &waterMesh = subchunk->getMeshDeviceData().water;
+    if (waterMesh) {
+        sharedIndexBufferArena->deferFree(waterMesh.indexSlice, frameInfo.frameIndex);
+    }
+
     // Create the GPU-only buffer from the arena
-    auto &deviceData = subchunk->getMeshDeviceData();
-    deviceData.water.indexSlice = sharedIndexBufferArena->allocate(bufferSize);
-    deviceData.water.indexCount = indexCount;
+    waterMesh.indexSlice = sharedIndexBufferArena->allocate(bufferSize);
+    waterMesh.indexCount = indexCount;
+    // Ensure buffer created successfully
+    if (waterMesh.indexSlice.allocation == VK_NULL_HANDLE) {
+        throw std::runtime_error("Failed to allocate index buffer for water mesh");
+    }
 
     // copy the data from the staging buffer (host) to the GPU buffer (device) across PCIe.
     device.recordCopyBuffer(
@@ -918,7 +948,7 @@ void World::createIndexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo) 
         sharedIndexBufferArena->getBuffer().getBuffer(),
         bufferSize,
         0,
-        deviceData.water.indexSlice.offset
+        waterMesh.indexSlice.offset
     );
 
     // Schedule the staging buffer for deletion after the GPU has finished using it

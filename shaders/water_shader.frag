@@ -21,12 +21,6 @@ layout(set = 0, binding = 0) uniform GlobalUbo {
     int numPointLights;
 } ubo;
 
-// Push constants
-layout(push_constant) uniform PushConstants {
-    mat4 modelMatrix;
-    mat4 normalMatrix;
-} pushConstants;
-
 void main() {
     // Default blue water color
     vec4 color = vec4(0.1, 0.45, 0.85, 1.0);

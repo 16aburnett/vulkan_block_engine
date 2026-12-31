@@ -25,12 +25,6 @@ layout(set = 0, binding = 0) uniform GlobalUbo {
 
 layout(set = 1, binding = 0) uniform sampler2DArray texSampler;
 
-// Push constants
-layout(push_constant) uniform PushConstants {
-    mat4 modelMatrix;
-    mat4 normalMatrix;
-} pushConstants;
-
 void main() {
     // vec3 ambientLight = ubo.ambientLightColor.rgb * ubo.ambientLightColor.w;
     // // Note: remember to normalize the normal vector as that gets interpolated across the fragment
