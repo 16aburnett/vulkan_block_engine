@@ -127,7 +127,8 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         if (!subchunk->hasMesh()) continue;
 
         // Skip subchunks that dont have solid block meshes (happens if the subchunk only contains water or another non-solid block type)
-        if (!subchunk->getDeviceBuffers().solidBlock.vertexBuffer) continue;
+        auto &deviceData = subchunk->getMeshDeviceData();
+        if (!deviceData.solid) continue;
 
         // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
         bool insideFrustum = true;
@@ -162,14 +163,17 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         );
         
         // Bind the subchunk's vertex and index buffers before drawing
-        SubchunkDeviceBuffers& deviceBuffers = subchunk->getDeviceBuffers();
-        VkBuffer buffers[] = {deviceBuffers.solidBlock.vertexBuffer->getBuffer()};
-        VkDeviceSize offsets[] = {0};
+        auto vertexBuffer = world.getSolidVertexBufferArena()->getBuffer().getBuffer();
+        auto vertexOffset = deviceData.solid.vertexSlice.offset;
+        auto indexBuffer = world.getSharedIndexBufferArena()->getBuffer().getBuffer();
+        auto indexOffset = deviceData.solid.indexSlice.offset;
+        VkBuffer buffers[] = {vertexBuffer};
+        VkDeviceSize offsets[] = {vertexOffset};
         vkCmdBindVertexBuffers(frameInfo.commandBuffer, 0, 1, buffers, offsets);
-        vkCmdBindIndexBuffer(frameInfo.commandBuffer, deviceBuffers.solidBlock.indexBuffer->getBuffer(), 0, VK_INDEX_TYPE_UINT32);
+        vkCmdBindIndexBuffer(frameInfo.commandBuffer, indexBuffer, indexOffset, VK_INDEX_TYPE_UINT32);
 
         // Draw the subchunk
-        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceBuffers.solidBlock.indexCount, 1, 0, 0, 0);
+        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceData.solid.indexCount, 1, 0, 0, 0);
     }
 }
 

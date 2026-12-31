@@ -35,7 +35,7 @@ VoxelGame::VoxelGame() {
     loadTextures();
     loadGameObjects();
     bufferDeletionQueue = std::make_unique<BufferDeletionQueue>(device, VoxSwapChain::MAX_FRAMES_IN_FLIGHT);
-    world = std::make_unique<World>(device, *textures["block_texture_atlas"], *bufferDeletionQueue);
+    world = std::make_unique<World>(device, *textures["block_texture_atlas"], *bufferDeletionQueue, VoxSwapChain::MAX_FRAMES_IN_FLIGHT);
 }
 
 VoxelGame::~VoxelGame() {}
@@ -91,7 +91,7 @@ void VoxelGame::run() {
     ChunkRenderSystem chunkRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
     WaterRenderSystem waterRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout(), textureSetLayout->getDescriptorSetLayout()};
     DebugRenderSystem debugRenderSystem{device, renderer.getSwapChainRenderPass(), globalSetLayout->getDescriptorSetLayout()};
-    
+
     // Setup camera and viewer object
     VoxCamera camera{};
     camera.setViewTarget(glm::vec3(0.0f), glm::vec3(16.0f, 0.0f, 16.0f));
@@ -137,6 +137,9 @@ void VoxelGame::run() {
             bufferDeletionQueue->flushTimeConstrained(frameIndex, profiler);
             bufferDeletionTimer.stop();
             profiler.record(ProfileStage::BufferDeletion, bufferDeletionTimer.getMilliseconds());
+
+            // Flush arena to ensure any deferred frees are processed
+            world->flushBufferArenas(frameIndex);
 
             FrameInfo frameInfo{
                 frameIndex,

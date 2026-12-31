@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../buffer_deletion_queue.hpp"
 #include "subchunk.hpp"
 #include <array>
 #include "world_common.hpp"
@@ -27,7 +26,7 @@ struct ChunkNeighbors {
 
 class Chunk {
 public:
-    Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
+    Chunk(int chunkIndexX, int chunkIndexZ);
     ~Chunk() = default;
 
     // Delete copy constructor and copy assignment operator to prevent copying of Chunk instances
@@ -37,7 +36,6 @@ public:
     void initializeSubchunks();
     bool hasSubchunksThatNeedMeshGeneration() const;
     bool hasSubchunksThatNeedToUploadMesh() const;
-    void disposeMeshes(uint32_t currentFrame);
     void update();
 
     // Getters and setters
@@ -51,12 +49,6 @@ public:
 
     std::array<std::unique_ptr<Subchunk>, SUBCHUNKS_PER_CHUNK> subchunks;
 private:
-    VoxDevice &device;
-    // Save a reference to the world this chunk belongs to
-    // This allows the chunk to access neighboring chunks and world data as needed
-    World& world;
-    VoxTexture& textureAtlas;
-    BufferDeletionQueue& bufferDeletionQueue;
     int chunkIndexX;
     int chunkIndexZ;
     // Terrain generation

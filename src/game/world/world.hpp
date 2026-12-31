@@ -6,6 +6,7 @@
 #include "../utils/thread_safe_queue.hpp"
 #include "../utils/worker_pool.hpp"
 #include "terrain_generation.hpp"
+#include "../../engine/vox_buffer_arena.hpp"
 
 #include <unordered_map>
 
@@ -16,7 +17,7 @@ constexpr int WORLD_HEIGHT_IN_CHUNKS = 16;
 
 class World {
 public:
-    World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
+    World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue, uint32_t maxFramesInFlight);
     ~World();
 
     // Delete copy constructor and copy assignment operator to prevent copying
@@ -26,6 +27,7 @@ public:
     void update(FrameInfo &frameInfo, glm::vec3 playerPosition);
     void addToDrawList(Subchunk* subchunk);
     void removeFromDrawList(Subchunk* subchunk);
+    void flushBufferArenas(uint32_t currentFrame);
 
     // Getters and setters
     // Gets the block ID at the specified world coordinates
@@ -42,6 +44,9 @@ public:
     void setBlockId(int x, int y, int z, BlockId blockId);
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>>& getLoadedChunks() { return loadedChunks; }
     std::vector<Subchunk*>& getSubchunksToDraw() { return subchunksToDraw; }
+    VoxBufferArena* getSolidVertexBufferArena() { return solidVertexBufferArena.get(); }
+    VoxBufferArena* getWaterVertexBufferArena() { return waterVertexBufferArena.get(); }
+    VoxBufferArena* getSharedIndexBufferArena() { return sharedIndexBufferArena.get(); }
 
 private:
     /**
@@ -59,6 +64,10 @@ private:
     void queueMeshGenJobs();
     void applyMeshGenResults();
     void uploadMeshesForChunksThatNeedIt(FrameInfo &frameInfo);
+    void createVertexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frameInfo);
+    void createIndexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frameInfo);
+    void createVertexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo);
+    void createIndexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo);
     // void spawnMobs();
     // void updateEntitysContainingChunk(Entity entity);
 
@@ -94,6 +103,15 @@ private:
 
     // Meshing
     ThreadSafeQueue<MeshGenerationResult> meshGenerationResultQueue;
+
+    // Device mesh arenas
+    uint32_t maxFramesInFlight;
+    VkDeviceSize solidVertexBufferArenaSize = 512 * 1024 * 1024; // 512 MiB
+    VkDeviceSize waterVertexBufferArenaSize = 256 * 1024 * 1024; // 256 MiB
+    VkDeviceSize sharedIndexBufferArenaSize = 256 * 1024 * 1024; // 256 MiB
+    std::unique_ptr<VoxBufferArena> solidVertexBufferArena;
+    std::unique_ptr<VoxBufferArena> waterVertexBufferArena;
+    std::unique_ptr<VoxBufferArena> sharedIndexBufferArena;
 
     // bool shouldShowChunkBoundaries;
 

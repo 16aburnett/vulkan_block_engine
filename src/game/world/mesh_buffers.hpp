@@ -1,25 +1,28 @@
 #pragma once
 
-#include "../../engine/vox_buffer.hpp"
+#include "../../engine/vox_buffer_arena.hpp"
 
 #include <cstdint>
-#include <memory>
 
 namespace vox {
 
-struct MeshBuffers {
-    std::unique_ptr<VoxBuffer> vertexBuffer;
-    std::unique_ptr<VoxBuffer> indexBuffer;
-    uint32_t vertexCount = 0;
+struct MeshAllocation {
+    VoxBufferArenaSlice vertexSlice;
+    VoxBufferArenaSlice indexSlice;
     uint32_t indexCount = 0;
     bool isValid () const {
-        return vertexBuffer && indexBuffer && vertexCount > 0 && indexCount > 0;
+        return indexCount > 0 &&
+            vertexSlice.allocation != VK_NULL_HANDLE &&
+            indexSlice.allocation != VK_NULL_HANDLE;
+    }
+    explicit operator bool() const {
+        return isValid();
     }
 };
 
-struct SubchunkDeviceBuffers {
-    MeshBuffers solidBlock;
-    MeshBuffers water;
+struct SubchunkMeshDeviceData {
+    MeshAllocation solid;
+    MeshAllocation water;
 };
 
 } // namespace vox

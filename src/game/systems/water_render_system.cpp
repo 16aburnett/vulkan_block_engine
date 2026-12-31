@@ -139,7 +139,8 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         if (!subchunk->hasMesh()) continue;
 
         // Skip subchunks that dont have water meshes
-        if (!subchunk->getDeviceBuffers().water.vertexBuffer) continue;
+        auto &deviceData = subchunk->getMeshDeviceData();
+        if (!deviceData.water) continue;
 
         // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
         bool insideFrustum = true;
@@ -174,14 +175,17 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         );
         
         // Bind the subchunk's vertex and index buffers before drawing
-        SubchunkDeviceBuffers& deviceBuffers = subchunk->getDeviceBuffers();
-        VkBuffer buffers[] = {deviceBuffers.water.vertexBuffer->getBuffer()};
-        VkDeviceSize offsets[] = {0};
+        auto vertexBuffer = world.getWaterVertexBufferArena()->getBuffer().getBuffer();
+        auto vertexOffset = deviceData.water.vertexSlice.offset;
+        auto indexBuffer = world.getSharedIndexBufferArena()->getBuffer().getBuffer();
+        auto indexOffset = deviceData.water.indexSlice.offset;
+        VkBuffer buffers[] = {vertexBuffer};
+        VkDeviceSize offsets[] = {vertexOffset};
         vkCmdBindVertexBuffers(frameInfo.commandBuffer, 0, 1, buffers, offsets);
-        vkCmdBindIndexBuffer(frameInfo.commandBuffer, deviceBuffers.water.indexBuffer->getBuffer(), 0, VK_INDEX_TYPE_UINT32);
+        vkCmdBindIndexBuffer(frameInfo.commandBuffer, indexBuffer, indexOffset, VK_INDEX_TYPE_UINT32);
 
         // Draw the subchunk
-        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceBuffers.water.indexCount, 1, 0, 0, 0);
+        vkCmdDrawIndexed(frameInfo.commandBuffer, deviceData.water.indexCount, 1, 0, 0, 0);
     }
 }
 

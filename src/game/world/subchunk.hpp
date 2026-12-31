@@ -1,23 +1,16 @@
 #pragma once
 
-#include "../buffer_deletion_queue.hpp"
 #include "block_id.hpp"
-#include "../../engine/vox_texture.hpp"
 #include "../vox_game_object.hpp"
-#include "../frame_info.hpp"
 #include "mesh_buffers.hpp"
 #include "mesh_generation.hpp"
 #include "subchunk_data.hpp"
-#include "subchunk_vertex.hpp"
 
 #include <glm/ext/vector_float3.hpp>
 
 #include <memory>
 
 namespace vox {
-
-// Forward declaration of the World class to avoid circular dependency
-class World;
 
 enum class SubchunkState : uint8_t {
     NoMesh,     // Created but block data not finalized yet (tracked via containing Chunk State)
@@ -34,31 +27,23 @@ enum class SubchunkState : uint8_t {
  */
 class Subchunk {
 public:
-    Subchunk(VoxDevice& device, World& world, int chunkIndexX, int subchunkIndexY, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue);
+    Subchunk(int chunkIndexX, int subchunkIndexY, int chunkIndexZ);
     ~Subchunk();
 
     // Delete copy constructor and copy assignment operator to prevent copying
     Subchunk(const Subchunk&) = delete;
     Subchunk& operator=(const Subchunk&) = delete;
 
-    void disposeMesh(uint32_t currentFrame);
-
     void update();
 
     void setBlockId(int localX, int localY, int localZ, BlockId blockId);
     BlockId getBlockId(int localX, int localY, int localZ);
     bool hasMesh() const { return state != SubchunkState::NoMesh; }
-    SubchunkDeviceBuffers& getDeviceBuffers() { return deviceBuffers; }
+    SubchunkMeshDeviceData& getMeshDeviceData() { return deviceData; }
     SubchunkState getState() const { return state; }
     void setState(SubchunkState newState) { state = newState; }
-    void createVertexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<SubchunkVertex>& vertices);
-    void createIndexBufferForSolidBlocks(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
-    void createVertexBufferForWater(FrameInfo &frameInfo, const std::vector<SubchunkWaterVertex>& vertices);
-    void createIndexBufferForWater(FrameInfo &frameInfo, const std::vector<uint32_t>& indices);
 
     TransformComponent transform{};
-    // The texture atlas
-    VoxTexture& texture;
     // The index of this subchunk relative to the world
     int chunkIndexX; // The containing chunk's X index
     int subchunkIndexY; // The index of this subchunk along the containing chunk column
@@ -77,15 +62,10 @@ public:
     glm::vec3 aabbMin;
     glm::vec3 aabbMax;
 private:
-    VoxDevice& device;
-    // Save a reference to the world this subchunk belongs to
-    World& world;
-    BufferDeletionQueue& bufferDeletionQueue;
-
     // Mesh-related resources
     SubchunkState state = SubchunkState::NoMesh;
     // Device buffers
-    SubchunkDeviceBuffers deviceBuffers;
+    SubchunkMeshDeviceData deviceData;
 };
 
 } // namespace vox

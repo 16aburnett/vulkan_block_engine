@@ -2,14 +2,14 @@
 
 namespace vox {
 
-Chunk::Chunk(VoxDevice &device, World& world, int chunkIndexX, int chunkIndexZ, VoxTexture& textureAtlas, BufferDeletionQueue& bufferDeletionQueue)
-    : device(device), world(world), chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ), textureAtlas(textureAtlas), bufferDeletionQueue(bufferDeletionQueue) {
+Chunk::Chunk(int chunkIndexX, int chunkIndexZ)
+    : chunkIndexX(chunkIndexX), chunkIndexZ(chunkIndexZ) {
         initializeSubchunks();
 }
 
 void Chunk::initializeSubchunks() {
     for (int i = 0; i < SUBCHUNKS_PER_CHUNK; ++i) {
-        subchunks[i] = std::make_unique<Subchunk>(device, world, chunkIndexX, i, chunkIndexZ, textureAtlas, bufferDeletionQueue);
+        subchunks[i] = std::make_unique<Subchunk>(chunkIndexX, i, chunkIndexZ);
     }
 }
 
@@ -37,14 +37,6 @@ bool Chunk::hasSubchunksThatNeedToUploadMesh() const {
         }
     }
     return false;
-}
-
-void Chunk::disposeMeshes(uint32_t currentFrame) {
-    for (auto &subchunk : subchunks) {
-        if (subchunk) {
-            subchunk->disposeMesh(currentFrame);
-        }
-    }
 }
 
 void Chunk::update() {
