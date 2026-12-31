@@ -96,6 +96,15 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     auto uploadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     frameInfo.frameProfiler.record(ProfileStage::WorldMeshUpload, uploadTimer.getMilliseconds());
 
+    // Perform frustum culling for subchunks
+    Timer frustumCullingTimer;
+    frustumCullingTimer.start();
+    auto frustumCullingStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    frustumCullSubchunks(frameInfo);
+    frustumCullingTimer.stop();
+    auto frustumCullingEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    frameInfo.frameProfiler.record(ProfileStage::WorldFrustumCulling, frustumCullingTimer.getMilliseconds());
+
     // this.spawnMobs ();
     
     for (const auto& [key, chunk] : loadedChunks)
@@ -124,23 +133,23 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
             << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << "))" << std::endl;
 }
 
-void World::addToDrawList(Subchunk* subchunk) {
-    size_t index = subchunksToDraw.size();
-    subchunksToDraw.push_back(subchunk);
+void World::addToReadyList(Subchunk* subchunk) {
+    size_t index = subchunksWithReadyMeshes.size();
+    subchunksWithReadyMeshes.push_back(subchunk);
     subchunk->drawListIndex = index;
 }
 
-void World::removeFromDrawList(Subchunk* subchunk) {
+void World::removeFromReadyList(Subchunk* subchunk) {
     size_t index = subchunk->drawListIndex;
     // Ensure the subchunk is actually in the draw list before attempting to remove it
-    if (index == INVALID || index >= subchunksToDraw.size())
+    if (index == INVALID || index >= subchunksWithReadyMeshes.size())
         return;
 
     // Swap with the last element in the draw list to maintain a contiguous array
     // This avoids a O(n) shift operation
-    subchunksToDraw[index] = subchunksToDraw.back();
-    subchunksToDraw[index]->drawListIndex = index;
-    subchunksToDraw.pop_back();
+    subchunksWithReadyMeshes[index] = subchunksWithReadyMeshes.back();
+    subchunksWithReadyMeshes[index]->drawListIndex = index;
+    subchunksWithReadyMeshes.pop_back();
     subchunk->drawListIndex = INVALID;
 }
 
@@ -272,7 +281,7 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
         // Ensure the subchunks are removed from the draw list
         for (auto& subchunk : chunk->getSubchunks()) {
             if (subchunk != nullptr) 
-                removeFromDrawList(subchunk.get());
+                removeFromReadyList(subchunk.get());
         }
         
         // Dispose of the chunk's meshes to free GPU resources
@@ -753,7 +762,7 @@ void World::uploadMeshesForChunksThatNeedIt (FrameInfo &frameInfo) {
         subchunk->setState(SubchunkState::Ready);
 
         // Add to draw list so the world knows to start drawing this subchunk in this frame
-        addToDrawList(subchunk.get());
+        addToReadyList(subchunk.get());
     }
 
     // Re-queue subchunks that are still waiting
@@ -954,6 +963,45 @@ void World::createIndexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo) 
     // Schedule the staging buffer for deletion after the GPU has finished using it
     // We need this as the copy command is async
     bufferDeletionQueue.push(frameInfo.frameIndex, std::move(stagingBuffer));
+}
+
+void World::frustumCullSubchunks(FrameInfo &frameInfo) {
+    Frustum frustum = frameInfo.camera.calculateFrustum();
+    if (frameInfo.debugState.freezeFrustum)
+        frustum = frameInfo.debugState.frozenFrustum;
+
+    // Clear visible subchunks from previous frame
+    visibleSubchunks.clear();
+
+    for (auto subchunk : subchunksWithReadyMeshes) {
+        // Skip empty subchunks
+        if (!subchunk) continue;
+
+        // Skip subchunks that have no mesh (vertex count is 0)
+        // This should not happen
+        if (!subchunk->hasMesh()) continue;
+
+        // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
+        bool insideFrustum = true;
+        const std::array<glm::vec4, 6> planes = {frustum.left, frustum.right, frustum.bottom, frustum.top, frustum.near, frustum.far};
+        for (const glm::vec4& plane : planes) {
+            // Furthest away point along the plane normal
+            glm::vec3 furthestAwayPoint{};
+            furthestAwayPoint.x = (plane.x >= 0) ? subchunk->aabbMax.x : subchunk->aabbMin.x;
+            furthestAwayPoint.y = (plane.y >= 0) ? subchunk->aabbMax.y : subchunk->aabbMin.y;
+            furthestAwayPoint.z = (plane.z >= 0) ? subchunk->aabbMax.z : subchunk->aabbMin.z;
+            // If the check returns negative, then the entire subchunk is on the opposite side of the frustum plane's inward normal
+            // Aka, completely outside of the frustum
+            if (glm::dot(glm::vec3(plane), furthestAwayPoint) + plane.w < 0) {
+                insideFrustum = false;
+                break;
+            }
+        }
+        if (!insideFrustum) continue;
+
+        // Subchunk should be visible and in the camera frustum
+        visibleSubchunks.push_back(subchunk);
+    }
 }
 
 } // namespace vox

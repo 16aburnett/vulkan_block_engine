@@ -41,6 +41,7 @@ enum ProfileStage {
     WorldUpdate,
     WorldMeshQueue,
     WorldMeshUpload,
+    WorldFrustumCulling,
     Record,
     EndFramePresent,
     GPUFrame,
@@ -53,16 +54,17 @@ enum ProfileStage {
 
 constexpr std::string_view to_string(ProfileStage s) noexcept {
     switch (s) {
-        case ProfileStage::Acquire:         return "Acquire";
-        case ProfileStage::BufferDeletion:  return "Buffer Deletion";
+        case ProfileStage::Acquire:               return "Acquire";
+        case ProfileStage::BufferDeletion:        return "Buffer Deletion";
         case ProfileStage::BufferDeletionPerElem: return "  per element";
-        case ProfileStage::WorldUpdate:     return "World::update";
-        case ProfileStage::WorldMeshQueue:  return "  Mesh Queue";
-        case ProfileStage::WorldMeshUpload: return "  Mesh Upload";
-        case ProfileStage::Record:          return "Record";
-        case ProfileStage::EndFramePresent: return "EndFrame/Present";
-        case ProfileStage::GPUFrame:        return "GPUFrame (async)";
-        case ProfileStage::Count:           return "Count<dont_use>";
+        case ProfileStage::WorldUpdate:           return "World::update";
+        case ProfileStage::WorldMeshQueue:        return "  Mesh Queue";
+        case ProfileStage::WorldMeshUpload:       return "  Mesh Upload";
+        case ProfileStage::WorldFrustumCulling:   return "  Frustum Culling";
+        case ProfileStage::Record:                return "Record";
+        case ProfileStage::EndFramePresent:       return "EndFrame/Present";
+        case ProfileStage::GPUFrame:              return "GPUFrame (async)";
+        case ProfileStage::Count:                 return "Count<dont_use>";
     }
     return "Unknown";
 }

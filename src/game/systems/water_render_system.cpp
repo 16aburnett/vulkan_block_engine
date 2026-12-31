@@ -127,10 +127,6 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         nullptr
     );
 
-    Frustum frustum = frameInfo.camera.calculateFrustum();
-    if (frameInfo.debugState.freezeFrustum)
-        frustum = frameInfo.debugState.frozenFrustum;
-
     // Draw debug wireframe for camera frustum
     if (frameInfo.debugState.showDebug && frameInfo.debugState.showFrustum) {
         glm::mat4 inverseViewProj{1.0f};
@@ -161,24 +157,6 @@ void WaterRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
         // Skip subchunks that dont have water meshes
         auto &waterMesh = subchunk->getMeshDeviceData().water;
         if (!waterMesh) continue;
-
-        // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
-        bool insideFrustum = true;
-        const std::array<glm::vec4, 6> planes = {frustum.left, frustum.right, frustum.bottom, frustum.top, frustum.near, frustum.far};
-        for (const glm::vec4& plane : planes) {
-            // Furthest away point along the plane normal
-            glm::vec3 furthestAwayPoint{};
-            furthestAwayPoint.x = (plane.x >= 0) ? subchunk->aabbMax.x : subchunk->aabbMin.x;
-            furthestAwayPoint.y = (plane.y >= 0) ? subchunk->aabbMax.y : subchunk->aabbMin.y;
-            furthestAwayPoint.z = (plane.z >= 0) ? subchunk->aabbMax.z : subchunk->aabbMin.z;
-            // If the check returns negative, then the entire subchunk is on the opposite side of the frustum plane's inward normal
-            // Aka, completely outside of the frustum
-            if (glm::dot(glm::vec3(plane), furthestAwayPoint) + plane.w < 0) {
-                insideFrustum = false;
-                break;
-            }
-        }
-        if (!insideFrustum) continue;
 
         cmds[drawCount++] = VkDrawIndexedIndirectCommand{
             .indexCount = waterMesh.indexCount,

@@ -25,8 +25,8 @@ public:
     World& operator=(const World&) = delete;
 
     void update(FrameInfo &frameInfo, glm::vec3 playerPosition);
-    void addToDrawList(Subchunk* subchunk);
-    void removeFromDrawList(Subchunk* subchunk);
+    void addToReadyList(Subchunk* subchunk);
+    void removeFromReadyList(Subchunk* subchunk);
     void flushBufferArenas(uint32_t currentFrame);
 
     // Getters and setters
@@ -43,7 +43,7 @@ public:
     // @param blockId The BlockId to set at the specified coordinates
     void setBlockId(int x, int y, int z, BlockId blockId);
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>>& getLoadedChunks() { return loadedChunks; }
-    std::vector<Subchunk*>& getSubchunksToDraw() { return subchunksToDraw; }
+    std::vector<Subchunk*>& getSubchunksToDraw() { return visibleSubchunks; }
     VoxBufferArena* getSolidVertexBufferArena() { return solidVertexBufferArena.get(); }
     VoxBufferArena* getWaterVertexBufferArena() { return waterVertexBufferArena.get(); }
     VoxBufferArena* getSharedIndexBufferArena() { return sharedIndexBufferArena.get(); }
@@ -68,6 +68,7 @@ private:
     void createIndexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frameInfo);
     void createVertexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo);
     void createIndexBufferForWater(Subchunk* subchunk, FrameInfo &frameInfo);
+    void frustumCullSubchunks(FrameInfo &frameInfo);
     // void spawnMobs();
     // void updateEntitysContainingChunk(Entity entity);
 
@@ -84,9 +85,11 @@ private:
     std::vector<glm::ivec3> subchunksToUpload;
     // Temp local buffer (allocated as a member viable to avoid alloc during frame updates)
     std::vector<glm::ivec3> subchunksStillWaiting;
-    // Subchunks that need to be drawn in the current frame
+    // Subchunks that have meshes ready to be drawn
     // This is faster to iterate through than the unordered_map which contains empty subchunks
-    std::vector<Subchunk*> subchunksToDraw;
+    std::vector<Subchunk*> subchunksWithReadyMeshes;
+    // Subchunks that are visible in the current frame after frustum culling
+    std::vector<Subchunk*> visibleSubchunks;
     BufferDeletionQueue& bufferDeletionQueue;
 
     // Terrain generation
