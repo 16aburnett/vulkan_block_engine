@@ -152,7 +152,8 @@ void ChunkRenderSystem::renderWorld(FrameInfo &frameInfo, World &world, DebugRen
 
         // Ensure subchunk is within camera frustum (using fast AABB-Frustum test)
         bool insideFrustum = true;
-        for (const glm::vec4& plane : {frustum.left, frustum.right, frustum.bottom, frustum.top, frustum.near, frustum.far}) {
+        const std::array<glm::vec4, 6> planes = {frustum.left, frustum.right, frustum.bottom, frustum.top, frustum.near, frustum.far};
+        for (const glm::vec4& plane : planes) {
             // Furthest away point along the plane normal
             glm::vec3 furthestAwayPoint{};
             furthestAwayPoint.x = (plane.x >= 0) ? subchunk->aabbMax.x : subchunk->aabbMin.x;
