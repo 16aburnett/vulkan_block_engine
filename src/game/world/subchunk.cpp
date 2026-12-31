@@ -13,10 +13,6 @@ Subchunk::Subchunk(int chunkIndexX, int subchunkIndexY, int chunkIndexZ)
 
 Subchunk::~Subchunk() = default;
 
-void Subchunk::update() {
-    
-}
-
 void Subchunk::setBlockId(int localX, int localY, int localZ, BlockId blockId) {
     if (!blockIds) blockIds = std::make_shared<SubchunkData>();
     blockIds->setBlockId(localX, localY, localZ, blockId);

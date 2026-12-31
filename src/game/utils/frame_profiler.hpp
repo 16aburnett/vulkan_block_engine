@@ -39,7 +39,12 @@ enum ProfileStage {
     BufferDeletion,
     BufferDeletionPerElem,
     WorldUpdate,
+    WorldUnload,
+    WorldLoad,
+    WorldTerrainQueue,
+    WorldTerrainApply,
     WorldMeshQueue,
+    WorldMeshApply,
     WorldMeshUpload,
     WorldFrustumCulling,
     Record,
@@ -58,7 +63,12 @@ constexpr std::string_view to_string(ProfileStage s) noexcept {
         case ProfileStage::BufferDeletion:        return "Buffer Deletion";
         case ProfileStage::BufferDeletionPerElem: return "  per element";
         case ProfileStage::WorldUpdate:           return "World::update";
+        case ProfileStage::WorldUnload:           return "  Unload";
+        case ProfileStage::WorldLoad:             return "  Load";
+        case ProfileStage::WorldTerrainQueue:     return "  Terrain Queue";
+        case ProfileStage::WorldTerrainApply:     return "  Terrain Apply";
         case ProfileStage::WorldMeshQueue:        return "  Mesh Queue";
+        case ProfileStage::WorldMeshApply:        return "  Mesh Apply";
         case ProfileStage::WorldMeshUpload:       return "  Mesh Upload";
         case ProfileStage::WorldFrustumCulling:   return "  Frustum Culling";
         case ProfileStage::Record:                return "Record";

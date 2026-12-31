@@ -39,14 +39,6 @@ bool Chunk::hasSubchunksThatNeedToUploadMesh() const {
     return false;
 }
 
-void Chunk::update() {
-    for (auto &subchunk : subchunks) {
-        if (subchunk) {
-            subchunk->update();
-        }
-    }
-}
-
 BlockId Chunk::getBlockId(int localX, int localY, int localZ) {
     int subchunkIndex = localY / SUBCHUNK_SIZE;
     if (subchunkIndex >= 0 && subchunkIndex < SUBCHUNKS_PER_CHUNK) {

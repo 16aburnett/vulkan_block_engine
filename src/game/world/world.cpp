@@ -53,62 +53,64 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
 
     Timer updateTimer;
     updateTimer.start();
+
     // Unload chunks that are outside the render distance
-    auto unloadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer unloadTimer;
+    unloadTimer.start();
     unloadChunksOutsideRenderDistance (frameInfo.frameIndex);
-    auto unloadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    unloadTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldUnload, unloadTimer.getMilliseconds());
 
     // Load chunks that are within the render distance
-    auto loadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer loadTimer;
+    loadTimer.start();
     loadChunksInRenderDistance ();
-    auto loadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    loadTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldLoad, loadTimer.getMilliseconds());
 
     // Generate terrain for chunks that need it (queue as terrain generation jobs)
-    auto terrainStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer terrainQueueTimer;
+    terrainQueueTimer.start();
     queueTerrainGenJobs ();
-    auto terrainEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    terrainQueueTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldTerrainQueue, terrainQueueTimer.getMilliseconds());
 
     // Process terrain generation results
-    auto terrainResultStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer terrainApplyTimer;
+    terrainApplyTimer.start();
     applyTerrainGenResults();
-    auto terrainResultEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    terrainApplyTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldTerrainApply, terrainApplyTimer.getMilliseconds());
 
     // Update the meshes of any chunk (queue as a mesh generation job)
-    auto meshStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
-    Timer meshTimer;
-    meshTimer.start();
+    Timer meshQueueTimer;
+    meshQueueTimer.start();
     queueMeshGenJobs ();
-    meshTimer.stop();
-    auto meshEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
-    frameInfo.frameProfiler.record(ProfileStage::WorldMeshQueue, meshTimer.getMilliseconds());
+    meshQueueTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldMeshQueue, meshQueueTimer.getMilliseconds());
 
     // Process mesh generation results
-    auto meshResultStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    Timer meshApplyTimer;
+    meshApplyTimer.start();
     applyMeshGenResults();
-    auto meshResultEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
+    meshApplyTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldMeshApply, meshApplyTimer.getMilliseconds());
 
     // Upload the mesh data to the GPU for any chunk that has a new mesh
     Timer uploadTimer;
     uploadTimer.start();
-    auto uploadStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     uploadMeshesForChunksThatNeedIt (frameInfo);
     uploadTimer.stop();
-    auto uploadEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     frameInfo.frameProfiler.record(ProfileStage::WorldMeshUpload, uploadTimer.getMilliseconds());
 
     // Perform frustum culling for subchunks
     Timer frustumCullingTimer;
     frustumCullingTimer.start();
-    auto frustumCullingStartTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     frustumCullSubchunks(frameInfo);
     frustumCullingTimer.stop();
-    auto frustumCullingEndTimeMs = std::chrono::high_resolution_clock::now().time_since_epoch().count() / 1000000; // Convert to milliseconds
     frameInfo.frameProfiler.record(ProfileStage::WorldFrustumCulling, frustumCullingTimer.getMilliseconds());
 
     // this.spawnMobs ();
-    
-    for (const auto& [key, chunk] : loadedChunks)
-        chunk->update ();
 
     // Update entities
     // for (const auto& entity : getEntities ())
@@ -119,17 +121,17 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
 
     updateTimer.stop();
     auto updateTimeMs = updateTimer.getMilliseconds();
-    frameInfo.frameProfiler.record(ProfileStage::WorldUpdate,updateTimeMs);
+    frameInfo.frameProfiler.record(ProfileStage::WorldUpdate, updateTimeMs);
     const int reportThresholdMs = 5;
     if (updateTimeMs > reportThresholdMs)
         std::cout << "World update took " << updateTimeMs << " ms"
-            << " (Unload: " << (unloadEndTimeMs - unloadStartTimeMs) << " ms, Load: "
-            << (loadEndTimeMs - loadStartTimeMs) << " ms, Queue Terrain: "
-            << (terrainEndTimeMs - terrainStartTimeMs) << " ms, Apply Terrain: "
-            << (terrainResultEndTimeMs - terrainResultStartTimeMs) << " ms, Mesh: "
-            << (meshEndTimeMs - meshStartTimeMs) << " ms, Mesh Result: "
-            << (meshResultEndTimeMs - meshResultStartTimeMs) << " ms, Upload: "
-            << (uploadEndTimeMs - uploadStartTimeMs) << " ms, (Uploads: "
+            << " (Unload: " << unloadTimer.getMilliseconds() << " ms, Load: "
+            << loadTimer.getMilliseconds() << " ms, Queue Terrain: "
+            << terrainQueueTimer.getMilliseconds() << " ms, Apply Terrain: "
+            << terrainApplyTimer.getMilliseconds() << " ms, Queue Mesh: "
+            << meshQueueTimer.getMilliseconds() << " ms, Apply Mesh: "
+            << meshApplyTimer.getMilliseconds() << " ms, Upload: "
+            << uploadTimer.getMilliseconds() << " ms, (Uploads: "
             << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << "))" << std::endl;
 }
 

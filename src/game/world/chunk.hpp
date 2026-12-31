@@ -36,7 +36,6 @@ public:
     void initializeSubchunks();
     bool hasSubchunksThatNeedMeshGeneration() const;
     bool hasSubchunksThatNeedToUploadMesh() const;
-    void update();
 
     // Getters and setters
     int getIndexX() const { return chunkIndexX; }

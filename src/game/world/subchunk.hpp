@@ -34,8 +34,6 @@ public:
     Subchunk(const Subchunk&) = delete;
     Subchunk& operator=(const Subchunk&) = delete;
 
-    void update();
-
     void setBlockId(int localX, int localY, int localZ, BlockId blockId);
     BlockId getBlockId(int localX, int localY, int localZ);
     bool hasMesh() const { return state != SubchunkState::NoMesh; }
