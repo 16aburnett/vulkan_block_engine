@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vox_device.hpp"
+#include "../game/utils/frame_profiler.hpp"
 
 // vulkan headers
 #include <vulkan/vulkan.h>
@@ -15,8 +16,8 @@ class VoxSwapChain {
  public:
   static constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
-  VoxSwapChain(VoxDevice &deviceRef, VkExtent2D windowExtent);
-  VoxSwapChain(VoxDevice &deviceRef, VkExtent2D windowExtent, std::shared_ptr<VoxSwapChain> previous);
+  VoxSwapChain(VoxDevice &deviceRef, VkExtent2D windowExtent, FrameProfiler &frameProfiler);
+  VoxSwapChain(VoxDevice &deviceRef, VkExtent2D windowExtent, std::shared_ptr<VoxSwapChain> previous, FrameProfiler &frameProfiler);
   ~VoxSwapChain();
 
   VoxSwapChain(const VoxSwapChain &) = delete;
@@ -84,6 +85,9 @@ class VoxSwapChain {
   std::vector<VkFence> inFlightFences;
   std::vector<VkFence> imagesInFlight;
   size_t currentFrame = 0;
+
+  // Profiling
+  FrameProfiler &frameProfiler;
 };
 
 }  // namespace vox

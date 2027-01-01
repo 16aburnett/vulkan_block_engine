@@ -187,7 +187,7 @@ void VoxelGame::run() {
             renderEndFrameTimer.start();
             renderer.endFrame();
             renderEndFrameTimer.stop();
-            profiler.record(ProfileStage::EndFramePresent, renderEndFrameTimer.getMilliseconds());
+            profiler.record(ProfileStage::EndFrame, renderEndFrameTimer.getMilliseconds());
         }
         frameTimer.stop();
         profiler.recordFrameTime(frameTimer.getMilliseconds());

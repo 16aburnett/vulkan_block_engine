@@ -39,10 +39,10 @@ void VoxRenderer::recreateSwapChain() {
     vkDeviceWaitIdle(device.device());
 
     if (swapChain == nullptr) {
-        swapChain = std::make_unique<VoxSwapChain>(device, extent, nullptr);
+        swapChain = std::make_unique<VoxSwapChain>(device, extent, nullptr, profiler);
     } else {
         std::shared_ptr<VoxSwapChain> oldSwapChain = std::move(swapChain);
-        swapChain = std::make_unique<VoxSwapChain>(device, extent, oldSwapChain);
+        swapChain = std::make_unique<VoxSwapChain>(device, extent, oldSwapChain, profiler);
 
         if (!oldSwapChain->compareSwapFormats(*swapChain.get())) {
             // FIXME: Handle swap chain recreation properly if formats have changed

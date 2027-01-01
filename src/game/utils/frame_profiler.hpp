@@ -49,6 +49,10 @@ enum ProfileStage {
     WorldMeshUpload,
     WorldFrustumCulling,
     Record,
+    EndFrame,
+    EndFrameWaitFences,
+    EndFrameResetFences,
+    EndFrameQueueSubmit,
     EndFramePresent,
     GPUFrame,
 
@@ -60,23 +64,27 @@ enum ProfileStage {
 
 constexpr std::string_view to_string(ProfileStage s) noexcept {
     switch (s) {
-        case ProfileStage::Acquire:               return "Acquire";
-        case ProfileStage::BufferDeletion:        return "Buffer Deletion";
-        case ProfileStage::BufferDeletionPerElem: return "  per element";
-        case ProfileStage::WorldUpdate:           return "World::update";
-        case ProfileStage::WorldQueueUnload:      return "  Unload Queue";
-        case ProfileStage::WorldUnloadApply:      return "  Unload Apply";
-        case ProfileStage::WorldLoad:             return "  Load";
-        case ProfileStage::WorldTerrainQueue:     return "  Terrain Queue";
-        case ProfileStage::WorldTerrainApply:     return "  Terrain Apply";
-        case ProfileStage::WorldMeshQueue:        return "  Mesh Queue";
-        case ProfileStage::WorldMeshApply:        return "  Mesh Apply";
-        case ProfileStage::WorldMeshUpload:       return "  Mesh Upload";
-        case ProfileStage::WorldFrustumCulling:   return "  Frustum Culling";
-        case ProfileStage::Record:                return "Record";
-        case ProfileStage::EndFramePresent:       return "EndFrame/Present";
-        case ProfileStage::GPUFrame:              return "GPUFrame (async)";
-        case ProfileStage::Count:                 return "Count<dont_use>";
+        case ProfileStage::Acquire:                 return "Acquire";
+        case ProfileStage::BufferDeletion:          return "Buffer Deletion";
+        case ProfileStage::BufferDeletionPerElem:   return "  per element";
+        case ProfileStage::WorldUpdate:             return "World::update";
+        case ProfileStage::WorldQueueUnload:        return "  Unload Queue";
+        case ProfileStage::WorldUnloadApply:        return "  Unload Apply";
+        case ProfileStage::WorldLoad:               return "  Load";
+        case ProfileStage::WorldTerrainQueue:       return "  Terrain Queue";
+        case ProfileStage::WorldTerrainApply:       return "  Terrain Apply";
+        case ProfileStage::WorldMeshQueue:          return "  Mesh Queue";
+        case ProfileStage::WorldMeshApply:          return "  Mesh Apply";
+        case ProfileStage::WorldMeshUpload:         return "  Mesh Upload";
+        case ProfileStage::WorldFrustumCulling:     return "  Frustum Culling";
+        case ProfileStage::Record:                  return "Record";
+        case ProfileStage::EndFrame:                return "EndFrame";
+        case ProfileStage::EndFrameWaitFences:      return "  Wait Fences";
+        case ProfileStage::EndFrameResetFences:     return "  Reset Fences";
+        case ProfileStage::EndFrameQueueSubmit:     return "  Queue Submit";
+        case ProfileStage::EndFramePresent:         return "  Present";
+        case ProfileStage::GPUFrame:                return "GPUFrame (async)";
+        case ProfileStage::Count:                   return "Count<dont_use>";
     }
     return "Unknown";
 }

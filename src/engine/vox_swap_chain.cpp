@@ -1,5 +1,7 @@
 #include "vox_swap_chain.hpp"
 
+#include "../game/utils/scoped_timer.hpp"
+
 // std
 #include <array>
 #include <cstdlib>
@@ -10,13 +12,13 @@
 
 namespace vox {
 
-VoxSwapChain::VoxSwapChain(VoxDevice &deviceRef, VkExtent2D extent)
-    : device{deviceRef}, windowExtent{extent} {
+VoxSwapChain::VoxSwapChain(VoxDevice &deviceRef, VkExtent2D extent, FrameProfiler &frameProfiler)
+    : device{deviceRef}, windowExtent{extent}, frameProfiler{frameProfiler} {
   init();
 }
 
-VoxSwapChain::VoxSwapChain(VoxDevice &deviceRef, VkExtent2D extent, std::shared_ptr<VoxSwapChain> previous)
-    : device{deviceRef}, windowExtent{extent}, oldSwapChain{previous} {
+VoxSwapChain::VoxSwapChain(VoxDevice &deviceRef, VkExtent2D extent, std::shared_ptr<VoxSwapChain> previous, FrameProfiler &frameProfiler)
+    : device{deviceRef}, windowExtent{extent}, oldSwapChain{previous}, frameProfiler{frameProfiler} {
   init();
   // clean up old swap chain if it exists
   if (oldSwapChain) {
@@ -88,6 +90,7 @@ VkResult VoxSwapChain::acquireNextImage(uint32_t *imageIndex) {
 VkResult VoxSwapChain::submitCommandBuffers(
     const VkCommandBuffer *buffers, uint32_t *imageIndex) {
   if (imagesInFlight[*imageIndex] != VK_NULL_HANDLE) {
+    ScopedTimer timer(frameProfiler, ProfileStage::EndFrameWaitFences);
     vkWaitForFences(device.device(), 1, &imagesInFlight[*imageIndex], VK_TRUE, UINT64_MAX);
   }
   imagesInFlight[*imageIndex] = inFlightFences[currentFrame];
@@ -110,8 +113,15 @@ VkResult VoxSwapChain::submitCommandBuffers(
   submitInfo.signalSemaphoreCount = 1;
   submitInfo.pSignalSemaphores = signalSemaphores;
 
-  vkResetFences(device.device(), 1, &inFlightFences[currentFrame]);
-  VkResult resultQueueSubmit = vkQueueSubmit(device.graphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]);
+  {
+    ScopedTimer timer(frameProfiler, ProfileStage::EndFrameResetFences);
+    vkResetFences(device.device(), 1, &inFlightFences[currentFrame]);
+  }
+  VkResult resultQueueSubmit;
+  {
+    ScopedTimer timer(frameProfiler, ProfileStage::EndFrameQueueSubmit);
+    resultQueueSubmit = vkQueueSubmit(device.graphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]);
+  }
   if (resultQueueSubmit != VK_SUCCESS) {
     throw std::runtime_error("failed to submit draw command buffer! VkResult: " + std::to_string(resultQueueSubmit));
   }
@@ -128,7 +138,11 @@ VkResult VoxSwapChain::submitCommandBuffers(
 
   presentInfo.pImageIndices = imageIndex;
 
-  VkResult resultPresent = vkQueuePresentKHR(device.presentQueue(), &presentInfo);
+  VkResult resultPresent;
+  {
+    ScopedTimer timer(frameProfiler, ProfileStage::EndFramePresent);
+    resultPresent = vkQueuePresentKHR(device.presentQueue(), &presentInfo);
+  }
 
   currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 
