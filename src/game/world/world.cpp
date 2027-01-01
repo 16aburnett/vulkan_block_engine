@@ -5,7 +5,6 @@
 #include "terrain_generation.hpp"
 #include "../utils/timer.hpp"
 
-#include <chrono>
 #include <iostream>
 #include <print>
 
@@ -54,12 +53,11 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     Timer updateTimer;
     updateTimer.start();
 
-    // Unload chunks that are outside the render distance
-    Timer unloadTimer;
-    unloadTimer.start();
-    unloadChunksOutsideRenderDistance (frameInfo.frameIndex);
-    unloadTimer.stop();
-    frameInfo.frameProfiler.record(ProfileStage::WorldUnload, unloadTimer.getMilliseconds());
+    // Queue chunks to unload
+    queueChunksToUnload(frameInfo);
+
+    // Unload chunks that were queued for unloading
+    unloadQueuedChunks(frameInfo);
 
     // Load chunks that are within the render distance
     Timer loadTimer;
@@ -122,17 +120,6 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     updateTimer.stop();
     auto updateTimeMs = updateTimer.getMilliseconds();
     frameInfo.frameProfiler.record(ProfileStage::WorldUpdate, updateTimeMs);
-    const int reportThresholdMs = 5;
-    if (updateTimeMs > reportThresholdMs)
-        std::cout << "World update took " << updateTimeMs << " ms"
-            << " (Unload: " << unloadTimer.getMilliseconds() << " ms, Load: "
-            << loadTimer.getMilliseconds() << " ms, Queue Terrain: "
-            << terrainQueueTimer.getMilliseconds() << " ms, Apply Terrain: "
-            << terrainApplyTimer.getMilliseconds() << " ms, Queue Mesh: "
-            << meshQueueTimer.getMilliseconds() << " ms, Apply Mesh: "
-            << meshApplyTimer.getMilliseconds() << " ms, Upload: "
-            << uploadTimer.getMilliseconds() << " ms, (Uploads: "
-            << (MAX_BUFFER_UPLOADS_PER_FRAME - frameInfo.bufferUploadsLeftForFrame) << "))" << std::endl;
 }
 
 void World::addToReadyList(Subchunk* subchunk) {
@@ -200,12 +187,6 @@ void World::pregenerateChunks () {
     int chunkRenderDistance_ = chunkRenderDistance;
     chunkRenderDistance = pregenChunkDistance;
 
-    // Unload chunks that are outside the render distance
-    Timer timerUnload;
-    timerUnload.start();
-    unloadChunksOutsideRenderDistance (0);
-    timerUnload.stop();
-
     // Load chunks that are within the render distance
     Timer timerLoad;
     timerLoad.start();
@@ -233,7 +214,6 @@ void World::pregenerateChunks () {
     timer.stop();
     std::cout << "Pre-generation took " << timer.getMilliseconds() << " ms" << std::endl;
     std::println("   {:<16} {:>10} {:>8}", "Stage", "Time (ms)", "% Total");
-    std::println("   {:<16} {:>10.3f} {:>8.2f}", "Unload", timerUnload.getMilliseconds(), (timerUnload.getMilliseconds() / timer.getMilliseconds()) * 100);
     std::println("   {:<16} {:>10.3f} {:>8.2f}", "Load", timerLoad.getMilliseconds(), (timerLoad.getMilliseconds() / timer.getMilliseconds()) * 100);
     std::println("   {:<16} {:>10.3f} {:>8.2f}", "Generate", timerGenerate.getMilliseconds(), (timerGenerate.getMilliseconds() / timer.getMilliseconds()) * 100);
     std::println("   {:<16} {:>10.3f} {:>8.2f}", "Mesh", timerMesh.getMilliseconds(), (timerMesh.getMilliseconds() / timer.getMilliseconds()) * 100);
@@ -243,8 +223,11 @@ void World::pregenerateChunks () {
     chunkRenderDistance = chunkRenderDistance_;
 }
 
-void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
-{
+void World::queueChunksToUnload (FrameInfo &frameInfo) {
+    Timer queueUnloadTimer;
+    queueUnloadTimer.start();
+    uint32_t chunkChecked = 0;
+
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
         currentLoadPosition.x,
         currentLoadPosition.y,
@@ -259,8 +242,9 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
     int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
     // Unload chunks that are outside the render distance
     // Use iterator so we can safely erase elements while iterating
-    for (auto it = loadedChunks.begin(); it != loadedChunks.end(); )
-    {
+    for (auto it = loadedChunks.begin(); it != loadedChunks.end(); ) {
+        chunkChecked++;
+
         auto key = it->first;
         auto& chunk = it->second;
         // Ensure chunk is not within the render distance XZ plane
@@ -274,61 +258,85 @@ void World::unloadChunksOutsideRenderDistance (uint32_t currentFrame)
             ++it;
             continue;
         }
-        // This chunk is not within the bounds, so lets remove it
-        
+
+        // This chunk is not within the bounds, so lets mark it for unloading
+        chunksToUnload.push_back(glm::ivec2(chunkIndexX, chunkIndexZ));
+
+        it++;
+    }
+    
+    queueUnloadTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldQueueUnload, queueUnloadTimer.getMilliseconds(), chunkChecked);
+}
+
+void World::unloadQueuedChunks(FrameInfo &frameInfo) {
+    Timer unloadTimer;
+    unloadTimer.start();
+
+    auto startTime = std::chrono::steady_clock::now();
+    int chunksUnloaded = 0;
+    while (!chunksToUnload.empty()) {
+        auto chunkPos = chunksToUnload.back();
+        chunksToUnload.pop_back();
+        int chunkIndexX = chunkPos.x;
+        int chunkIndexZ = chunkPos.y;
+        uint64_t key = packChunkIndex(chunkIndexX, chunkIndexZ);
+        // Ensure chunk still exists
+        auto it = loadedChunks.find(key);
+        if (it == loadedChunks.end()) {
+            continue;
+        }
+        auto& chunk = it->second;
+
         if constexpr (debugEnabled) {
             std::cout << "Unloading chunk '" << chunkIndexX << ", " << chunkIndexZ << "'" << std::endl;
         }
 
-        // Ensure the subchunks are removed from the draw list
         for (auto& subchunk : chunk->getSubchunks()) {
-            if (subchunk != nullptr) 
-                removeFromReadyList(subchunk.get());
-        }
-        
-        // Dispose of the chunk's meshes to free GPU resources
-        // FIXME: Move this to a function
-        for (auto &subchunk : chunk->getSubchunks()) {
-            if (subchunk) {
-                auto& deviceData = subchunk->getMeshDeviceData();
-                // Dispose of the subchunk's meshes to free GPU resources
-                // Add to the deletion queue so these will be properly disposed of when it is safe to do so.
-                if (deviceData.solid.indexCount > 0) {
-                    solidVertexBufferArena->deferFree(deviceData.solid.vertexSlice, currentFrame);
-                    sharedIndexBufferArena->deferFree(deviceData.solid.indexSlice, currentFrame);
-                }
-                if (deviceData.water.indexCount > 0) {
-                    waterVertexBufferArena->deferFree(deviceData.water.vertexSlice, currentFrame);
-                    sharedIndexBufferArena->deferFree(deviceData.water.indexSlice, currentFrame);
-                }
+            if (subchunk == nullptr) continue;
 
-                // All buffers scheduled for deletion, so we can safely reset the counts
-                deviceData.solid.vertexSlice = {};
-                deviceData.solid.indexSlice = {};
-                deviceData.water.vertexSlice = {};
-                deviceData.water.indexSlice = {};
+            // Remove from the ready list so we stop drawing this subchunk
+            removeFromReadyList(subchunk.get());
+
+            // Dispose of the chunk's meshes to free GPU resources
+            auto& deviceData = subchunk->getMeshDeviceData();
+            // Dispose of the subchunk's meshes to free GPU resources
+            // Add to the deletion queue so these will be properly disposed of when it is safe to do so.
+            if (deviceData.solid) {
+                solidVertexBufferArena->deferFree(deviceData.solid.vertexSlice, frameInfo.frameIndex);
+                sharedIndexBufferArena->deferFree(deviceData.solid.indexSlice, frameInfo.frameIndex);
             }
+            if (deviceData.water) {
+                waterVertexBufferArena->deferFree(deviceData.water.vertexSlice, frameInfo.frameIndex);
+                sharedIndexBufferArena->deferFree(deviceData.water.indexSlice, frameInfo.frameIndex);
+            }
+
+            // All buffers scheduled for deletion, so we can safely reset the counts
+            deviceData.solid.vertexSlice = {};
+            deviceData.solid.indexSlice = {};
+            deviceData.water.vertexSlice = {};
+            deviceData.water.indexSlice = {};
         }
 
-        it = loadedChunks.erase (it);
-        // store chunk's entities so they can be reloaded
-        // NOTE: We may want to only store certain entities
-        // Minecraft typically only saves mobs that the player interacted with
-        // ItemEntities should always be stored though.
-        // const bool hasEntitiesToStore = chunk.entities.length > 0;
-        // const bool hadPreviouslyStoredEntities = dataStore.getEntities (chunkIndexX, chunkIndexZ) != nullptr;
-        // if (hasEntitiesToStore || hadPreviouslyStoredEntities)
-        // {
-        //     std::cout << "Storing " << chunk.entities.length << " entities for chunk '" << key << "'" << std::endl;
-        //     dataStore.setEntities (chunkIndexX, chunkIndexZ, chunk.entities);
-        // }
-        // // Remove entities from the world
-        // for (const auto& entity : chunk.entities)
-        // {
-        //     entity.removeFromParent ();
-        // }
-        // chunk.disposeInstances ();
+        // Erase the chunk (this will call the chunk's destructor to free its resources)
+        loadedChunks.erase(it);
+        ++chunksUnloaded;
+
+        // Ensure we did not exceed the unload budget before trying to unload more chunks
+        // Checking this at the end of the loop to ensure we do at least one unload this frame
+        auto currentTime = std::chrono::steady_clock::now();
+        double elapsedMs = std::chrono::duration<double, std::milli>(currentTime - startTime).count();
+        if (elapsedMs > unloadBudgetMs) break;
     }
+
+    // Clear the list of chunks to unload
+    // The next frame will completely rebuild this list so no chunks should be lost
+    // This avoids needing to check if a subchunk was already marked for unloading
+    // And avoids duplicate chunks if we didnt have a check
+    chunksToUnload.clear();
+
+    unloadTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldUnloadApply, unloadTimer.getMilliseconds(), chunksUnloaded);
 }
 
 void World::loadChunksInRenderDistance () {

@@ -55,7 +55,8 @@ private:
     */
     static uint64_t packChunkIndex (int32_t i, int32_t k);
     void pregenerateChunks();
-    void unloadChunksOutsideRenderDistance(uint32_t currentFrame);
+    void queueChunksToUnload(FrameInfo &frameInfo);
+    void unloadQueuedChunks(FrameInfo &frameInfo);
     void loadChunksInRenderDistance();
     void generateTerrainForEmptyChunks(bool shouldGenerateAll = false);
     void queueTerrainGenJobs();
@@ -77,6 +78,10 @@ private:
     // Maps chunk positions to their corresponding chunks
     // Chunk positions are packed into a 64-bit integer key
     std::unordered_map<uint64_t, std::unique_ptr<Chunk>> loadedChunks;
+    // Subchunks that need to be unloaded
+    std::vector<glm::ivec2> chunksToUnload;
+    // Maximum time budget (in milliseconds) for unloading chunks per frame
+    static constexpr double unloadBudgetMs = 1.0;
     // Subchunks that need to be meshed in the current frame
     // This is used to avoid needing to search through all subchunks to find which ones need meshing
     std::vector<glm::ivec3> subchunksToMesh;

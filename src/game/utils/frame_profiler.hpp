@@ -39,7 +39,8 @@ enum ProfileStage {
     BufferDeletion,
     BufferDeletionPerElem,
     WorldUpdate,
-    WorldUnload,
+    WorldQueueUnload,
+    WorldUnloadApply,
     WorldLoad,
     WorldTerrainQueue,
     WorldTerrainApply,
@@ -63,7 +64,8 @@ constexpr std::string_view to_string(ProfileStage s) noexcept {
         case ProfileStage::BufferDeletion:        return "Buffer Deletion";
         case ProfileStage::BufferDeletionPerElem: return "  per element";
         case ProfileStage::WorldUpdate:           return "World::update";
-        case ProfileStage::WorldUnload:           return "  Unload";
+        case ProfileStage::WorldQueueUnload:      return "  Unload Queue";
+        case ProfileStage::WorldUnloadApply:      return "  Unload Apply";
         case ProfileStage::WorldLoad:             return "  Load";
         case ProfileStage::WorldTerrainQueue:     return "  Terrain Queue";
         case ProfileStage::WorldTerrainApply:     return "  Terrain Apply";
@@ -85,6 +87,14 @@ struct ProfileStageStats {
     double sumMs;
     double maxMs;
     int count;
+    uint32_t sumElements;
+    uint32_t maxElements;
+    uint32_t minElements;
+    uint32_t elemAtMax;
+    double sumMsPerElement;
+    double maxMsPerElement;
+    // Counts non-zero elements recorded for this stage.
+    int nonZeroElementSamples;
 };
 
 class FrameProfiler {
@@ -97,13 +107,13 @@ public:
     FrameProfiler& operator=(const FrameProfiler&) = delete;
 
     /// Records the time taken for the current frame.
-    /// @param timeMs The time take for the frame in milliseconds.
+    /// @param timeMs The time taken for the frame in milliseconds.
     void recordFrameTime(double timeMs);
 
     /// Records the time taken for a specific profiling stage.
     /// @param stage The profiling stage to record.
     /// @param timeMs The time taken for the stage in milliseconds.
-    void record(ProfileStage stage, double timeMs);
+    void record(ProfileStage stage, double timeMs, uint32_t elements = 0);
 
     /// Updates the profiler, typically called once per frame.
     /// This should be called after all stages for the current frame have been recorded.

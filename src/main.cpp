@@ -1,6 +1,11 @@
+// Using mimalloc for faster memory allocation/deallocation with multiple threads
+// Must be included before any other headers to override new/delete operators
+#include <mimalloc-new-delete.h>
 
+// App source includes
 #include "game/voxel_game.hpp"
 
+// Std library includes
 #include <cstdlib>
 #include <iostream>
 

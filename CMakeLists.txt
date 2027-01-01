@@ -10,6 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(Vulkan REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(mimalloc CONFIG REQUIRED)
 
 # Tinyobjloader: For loading .obj 3D model files
 add_library(tinyobjloader INTERFACE)
@@ -30,7 +31,7 @@ target_include_directories(VMA SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/external/Vu
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.cpp)
 add_executable(voxel_game ${SOURCES})
 # stdc++exp - for newer features like std::print (this may only be necessary for MINGW)
-target_link_libraries(voxel_game PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image stdc++exp)
+target_link_libraries(voxel_game PRIVATE Vulkan::Vulkan glfw glm::glm tinyobjloader stb_image stdc++exp mimalloc)
 
 # ---- Shader compilation (GLSL -> SPIR-V) ----
 # find_package(Vulkan) locates glslc for us; Vulkan_GLSLC_EXECUTABLE is set

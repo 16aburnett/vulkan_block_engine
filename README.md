@@ -26,6 +26,7 @@ Goals/Milestones to reach with this project:
 | GLFW                       | `pacman` (MSYS2, `mingw-w64-ucrt-x86_64-glfw`)  |
 | GLM                        | `pacman` (MSYS2, `mingw-w64-ucrt-x86_64-glm`)   |
 | tinyobjloader              | Vendored single header in `external/tinyobjloader/` (not packaged in MSYS2) |
+| mimalloc                   | `pacman` (MSYS2, `mingw-w64-ucrt-x86_64-mimalloc`) |
 
 **Why MSYS2 instead of WSL2 or Visual Studio:** native Windows build (no
 virtualization/GPU-passthrough overhead for Vulkan + RenderDoc/Nsight), bash
@@ -61,7 +62,8 @@ rather than MSVC.
      mingw-w64-ucrt-x86_64-vulkan-loader \
      mingw-w64-ucrt-x86_64-vulkan-validation-layers \
      mingw-w64-ucrt-x86_64-vk-bootstrap \
-     mingw-w64-ucrt-x86_64-vulkan-memory-allocator
+     mingw-w64-ucrt-x86_64-vulkan-memory-allocator \
+     mingw-w64-ucrt-x86_64-mimalloc
    ```
 
 4. **Add the Vulkan SDK's `glslc` to PATH** by appending to
