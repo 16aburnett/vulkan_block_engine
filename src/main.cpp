@@ -2,6 +2,15 @@
 // Must be included before any other headers to override new/delete operators
 #include <mimalloc-new-delete.h>
 
+#ifdef _WIN32
+#include <windows.h>
+// Exclude rarely-used Windows headers to speed up compilation
+#define WIN32_LEAN_AND_MEAN
+// Undefine macros that may conflict with other code
+#undef near
+#undef far
+#endif
+
 // App source includes
 #include "game/voxel_game.hpp"
 
@@ -10,6 +19,11 @@
 #include <iostream>
 
 int main() {
+    #ifdef _WIN32
+    // Increase the main thread priority
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    #endif
+
     vox::VoxelGame app{};
 
     try {

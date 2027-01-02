@@ -59,10 +59,10 @@ private:
     void unloadQueuedChunks(FrameInfo &frameInfo);
     void loadChunksInRenderDistance();
     void generateTerrainForEmptyChunks(bool shouldGenerateAll = false);
-    void queueTerrainGenJobs();
+    void queueTerrainGenJobs(FrameInfo &frameInfo);
     void applyTerrainGenResults();
     void generateMeshesForChunksThatNeedIt();
-    void queueMeshGenJobs();
+    void queueMeshGenJobs(FrameInfo& frameInfo);
     void applyMeshGenResults();
     void uploadMeshesForChunksThatNeedIt(FrameInfo &frameInfo);
     void createVertexBufferForSolidBlocks(Subchunk* subchunk, FrameInfo &frameInfo);

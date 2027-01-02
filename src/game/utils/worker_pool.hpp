@@ -24,6 +24,10 @@ public:
     /// Enqueues a job to be executed by the worker pool
     /// @param job The job to be executed
     void enqueue(std::function<void()> job);
+    /// Enqueues a batch of jobs to be executed by the worker pool
+    /// Use this when you have a lot of jobs to enqueue at once to avoid repeatedly locking the job queue
+    /// @param batchOfJobs The batch of jobs to be executed
+    void enqueueBatch(std::vector<std::function<void()>>& batchOfJobs);
 
 private:
     std::vector<std::jthread> m_workers;

@@ -14,7 +14,8 @@ World::World(VoxDevice& device, VoxTexture& textureAtlas, BufferDeletionQueue& b
     : device(device),
       textureAtlas(textureAtlas),
       bufferDeletionQueue(bufferDeletionQueue),
-      workerPool(std::thread::hardware_concurrency() - 1),
+      // Leave 2 threads for the main thread and OS
+      workerPool(std::thread::hardware_concurrency() - 2),
       maxFramesInFlight(maxFramesInFlight) {
     terrainGenerator = std::make_unique<TerrainGenerator>();
 
@@ -67,11 +68,7 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     frameInfo.frameProfiler.record(ProfileStage::WorldLoad, loadTimer.getMilliseconds());
 
     // Generate terrain for chunks that need it (queue as terrain generation jobs)
-    Timer terrainQueueTimer;
-    terrainQueueTimer.start();
-    queueTerrainGenJobs ();
-    terrainQueueTimer.stop();
-    frameInfo.frameProfiler.record(ProfileStage::WorldTerrainQueue, terrainQueueTimer.getMilliseconds());
+    queueTerrainGenJobs (frameInfo);
 
     // Process terrain generation results
     Timer terrainApplyTimer;
@@ -81,11 +78,7 @@ void World::update(FrameInfo &frameInfo, glm::vec3 playerPosition) {
     frameInfo.frameProfiler.record(ProfileStage::WorldTerrainApply, terrainApplyTimer.getMilliseconds());
 
     // Update the meshes of any chunk (queue as a mesh generation job)
-    Timer meshQueueTimer;
-    meshQueueTimer.start();
-    queueMeshGenJobs ();
-    meshQueueTimer.stop();
-    frameInfo.frameProfiler.record(ProfileStage::WorldMeshQueue, meshQueueTimer.getMilliseconds());
+    queueMeshGenJobs (frameInfo);
 
     // Process mesh generation results
     Timer meshApplyTimer;
@@ -402,10 +395,12 @@ void World::generateTerrainForEmptyChunks (bool shouldGenerateAll)
     }
 }
 
-void World::queueTerrainGenJobs()
-{
-    for (auto& [key, chunk] : loadedChunks)
-    {
+void World::queueTerrainGenJobs(FrameInfo& frameInfo) {
+    Timer terrainQueueTimer;
+    terrainQueueTimer.start();
+
+    std::vector<std::function<void()>> jobsToQueue;
+    for (auto& [key, chunk] : loadedChunks) {
         // Ensure chunk needs terrain generation
         if (chunk->getState() != ChunkState::Empty)
             continue;
@@ -414,15 +409,20 @@ void World::queueTerrainGenJobs()
             std::cout << "Queuing terrain gen job for chunk '" << chunk->getIndexX() << ", " << chunk->getIndexZ() << "'" << std::endl;
         }
 
-        const int32_t chunkIndexX = chunk->getIndexX();
-        const int32_t chunkIndexZ = chunk->getIndexZ();
-        workerPool.enqueue([this, chunkIndexX, chunkIndexZ]() {
+        jobsToQueue.push_back([this, chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ()]() {
             auto chunkData = terrainGenerator->generateTerrain(chunkIndexX * CHUNK_SIZE, chunkIndexZ * CHUNK_SIZE);
             terrainGenerationResultQueue.push({chunkIndexX, chunkIndexZ, std::move(chunkData)});
         });
 
         chunk->setState(ChunkState::TerrainQueued);
     }
+
+    // Queue chunks as a batch
+    workerPool.enqueueBatch(jobsToQueue);
+
+    terrainQueueTimer.stop();
+    size_t numJobs = static_cast<size_t>(jobsToQueue.size());
+    frameInfo.frameProfiler.record(ProfileStage::WorldTerrainQueue, terrainQueueTimer.getMilliseconds(), numJobs);
 }
 
 void World::applyTerrainGenResults()
@@ -540,7 +540,10 @@ void World::generateMeshesForChunksThatNeedIt () {
     subchunksToMesh.swap(subchunksStillWaiting);
 }
 
-void World::queueMeshGenJobs() {
+void World::queueMeshGenJobs(FrameInfo& frameInfo) {
+    Timer meshQueueTimer;
+    meshQueueTimer.start();
+
     auto currentCentralChunkIndices = convertWorldPosToChunkIndex (
         currentLoadPosition.x,
         currentLoadPosition.y,
@@ -553,6 +556,7 @@ void World::queueMeshGenJobs() {
     int chunkUpperBoundZ = currentCentralChunkIndices[2] + loadDistance;
     subchunksStillWaiting.clear();
     subchunksStillWaiting.reserve(subchunksToMesh.size());
+    std::vector<std::function<void()>> jobsToQueue;
     for (auto key : subchunksToMesh) {
         int32_t x = key.x;
         int32_t z = key.z;
@@ -626,7 +630,7 @@ void World::queueMeshGenJobs() {
         meshData.right = eastChunkIt->second->getSubchunks()[key.y]->blockIds;
         meshData.front = southChunkIt->second->getSubchunks()[key.y]->blockIds;
         meshData.back = northChunkIt->second->getSubchunks()[key.y]->blockIds;
-        workerPool.enqueue([this, meshData = std::move(meshData), chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ(), key]() {
+        jobsToQueue.push_back([this, meshData = std::move(meshData), chunkIndexX = chunk->getIndexX(), chunkIndexZ = chunk->getIndexZ(), key]() {
             auto subchunkMesh = generateMesh(meshData);
             meshGenerationResultQueue.push({chunkIndexX, key.y, chunkIndexZ, std::move(subchunkMesh)});
         });
@@ -634,8 +638,14 @@ void World::queueMeshGenJobs() {
         subchunk->setState(SubchunkState::MeshQueued);
     }
 
+    // Queue jobs in a batch to limit mutex lock calls
+    workerPool.enqueueBatch(jobsToQueue);
+
     // Re-queue subchunks that are still waiting for neighbors
     subchunksToMesh.swap(subchunksStillWaiting);
+    
+    meshQueueTimer.stop();
+    frameInfo.frameProfiler.record(ProfileStage::WorldMeshQueue, meshQueueTimer.getMilliseconds(), jobsToQueue.size());
 }
 
 
